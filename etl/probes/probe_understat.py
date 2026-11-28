@@ -7,8 +7,6 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from understatapi import UnderstatClient
-
 from etl.probes.common import ProbeResult, make_client, save_json_sample, save_text_sample
 
 LEAGUES = ["EPL", "La_Liga", "Bundesliga", "Serie_A", "Ligue_1"]
@@ -74,8 +72,10 @@ def probe() -> ProbeResult:
         except Exception as exc:
             errors.append(f"direct check: {type(exc).__name__}: {exc}")
 
-    # 2. If online, run understatAPI across all 5 leagues
+    # 2. If online, run understatAPI across all 5 leagues (lazy import: optional [recon] extra)
     try:
+        from understatapi import UnderstatClient
+
         with UnderstatClient() as understat:
             for idx, league in enumerate(LEAGUES):
                 if idx > 0:

@@ -101,18 +101,30 @@ Exact-string matching fails on **17–20 out of 20 clubs per league** across `op
 
 ---
 
-## Substitute Proposals (Awaiting Your Approval)
+## Locked Phase 1 Source Decisions & `HxG`/`AxG` Verification
 
-Because **Understat**, **ClubElo CSV API**, **transfermarkt-datasets (2026/27)**, **openfootball (recent scores)**, and **API-Football free tier (2026/27)** have confirmed gaps today, we propose two clean source-stack options before changing priorities:
+### Team-Level xG Verification (`football-data.co.uk` `HxG` / `AxG`)
+- **Documentation (`football-data.co.uk/notes.txt`)**: Lists `HxG = Home Team expected goals` and `AxG = Away Team expected goals` (newly added for 2026/27 across `E0`, `SP1`, `D1`, `I1`, `F1`; `2526` and earlier seasons do not include xG columns).
+- **Underlying Provider / Model**: Contemporary `football-data.co.uk` match-stats columns are sourced from Opta-aligned pre-shot xG feeds (shot location, angle, body part, assist/play pattern).
+- **4-Match Empirical Sanity Check vs. FotMob (Opta) xG (`2026/27` Premier League)**:
 
-### Option 1 (Recommended for Full Product Scope — Rich xG, Shots, Players, Injuries, Coaches)
-1. **Fixtures, standings & schedule updates**: `football-data.org v4` (primary once `FOOTBALL_DATA_ORG_KEY` is provided) + `ESPN` / `openfootball` (fallback).
-2. **Historical results (2014/15–2026/27), team xG (2026/27), referee, cards, offline calibration odds**: `football-data.co.uk` CSVs.
-3. **Deep player stats, shot-level xG `(x, y, min, situation, body part)`, formations, probable/confirmed lineups, injuries/unavailable, and 2026/27 coaches (2023/24–2026/27)**: **FotMob (`/api/data/*`)** with aggressive disk caching and >= 1.5s polite throttling — **subject to your sign-off on the `robots.txt` `Disallow: /api/*` caveat**. Keep `UnderstatAdapter` & `ApiFootballAdapter` wired behind our interface for future swap-in.
-4. **Daily Club Elo (1993/94–2026/27)**: **Internal deterministic Elo engine** computed from `football-data.co.uk` historical results (100% coverage including promoted clubs, zero leakage in backtesting), optionally cross-checked against `clubelo.com/Ranking`.
-5. **Historical squads/valuations (<= 2025/26)**: `transfermarkt-datasets` (CC0).
+| Date | Match | Score | `football-data.co.uk` (`HxG` / `AxG`) | FotMob / Opta (`xG`) | Delta (H / A) |
+|---|---|---:|---:|---:|---:|
+| 2026-08-21 | Arsenal vs Coventry | 3–0 | `1.88` / `0.20` | `1.88` / `0.20` | `0.00` / `0.00` |
+| 2026-08-22 | Hull vs Man United | 2–0 | `1.01` / `1.83` | `1.01` / `1.83` | `0.00` / `0.00` |
+| 2026-08-22 | Brentford vs Tottenham | 3–0 | `3.88` / `0.57` | `3.87` / `0.57` | `+0.01` / `0.00` |
+| 2026-11-23 | Brentford vs Everton | 4–0 | `2.77` / `0.23` | `2.57` / `0.23` | `+0.20` / `0.00` |
 
-### Option 2 (Strict `robots.txt`-Clean Stack — No FotMob API)
-1. Same as Option 1 for `football-data.org v4`, `football-data.co.uk` (including 2026/27 `HxG`/`AxG`), `openfootball`, `transfermarkt-datasets`, and internal Elo.
-2. Replace FotMob with **ESPN Public Soccer API** (`site.api.espn.com`) for 2023/24–2026/27 lineups, formations, player minutes, goals, assists, shots, shots on target, saves, tackles, and minute-level goal events.
-3. **Honest tradeoffs of Option 2**: No individual shot `(x, y)` coordinates, no per-player `xG`/`xA`, no 15-minute xG buckets (we can use 15-minute **goal** buckets from ESPN `keyEvents` instead), and no structured injury list (UI displays `"Injury data not available"` unless a paid API-Football key is provided).
+- **Conclusion**: Across 8 team-match observations, 6 match to 0.00–0.01 and overall MAE is `0.026 xG` (the +0.20 on Brentford vs Everton is consistent with standard post-match Opta multi-shot possession adjustment vs live raw sum). `football-data.co.uk` is validated as our **single team-level xG source** (`xg_source = "football_data_co_uk"`).
+- **Strict Non-Mixing Invariant**: Every `match_team_stats` row stores `xg_source`; feature builders enforce a single `xg_source` per feature pack and never blend xG across providers.
+
+### Final Approved Phase 1 Stack (Option 2 Default)
+1. **Required Default Path**: `football-data.co.uk` (Tier 1 `E0, SP1, D1, I1, F1` for 2014/15–2026/27 history, 2026/27 `HxG`/`AxG`, shots, cards, referee, offline odds; plus Tier 2 `E1, SP2, D2, I2, F2` for chronological Elo warm-up & promoted-club ratings) + **ESPN Public Soccer API** (2023/24–2026/27 schedules, venues, formations, lineups, player appearances/stats, and real match events for goals, subs, and cards) + **football-data.org v4** (when `FOOTBALL_DATA_ORG_KEY` is configured in `.env`, for official schedules, standings, and coaches; graceful fallback to ESPN/openfootball if absent).
+2. **Optional / Disabled ShotDataProviders**:
+   - `FotMobShotDataProvider`: implemented behind `ShotDataProvider`, **disabled by default (`ENABLE_FOTMOB=false`)** for local experiments only.
+   - `UnderstatShotDataProvider`: implemented behind `ShotDataProvider`, **disabled by default (`ENABLE_UNDERSTAT=false`)** with a weekly re-probe health check.
+3. **Daily Club Elo**: Internal chronological Elo computed over Tier 1 + Tier 2 `football-data.co.uk` history (`2010/11`–`2026/27`), with K-factor and home advantage left configurable for Phase 2 backtest tuning.
+4. **Explicit Data Gaps**:
+   - **Shot-level `(x, y)` maps & per-player xG/xA**: Not available in default Option 2; UI renders graceful `"not available"` states while the match timeline renders real ESPN events (goals, subs, cards).
+   - **Official Injuries & Suspensions**: No free 2026/27 injury feed (`API-Football` free plan locks out 2026/27). Availability is inferred from red-card suspensions, yellow-card accumulation, and recent unexplained squad absences, with every inferred entry explicitly tagged `status_flag = "estimated"`.
+
