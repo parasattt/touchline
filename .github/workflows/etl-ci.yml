@@ -6,7 +6,7 @@ on:
       - "etl/**"
       - "contracts/**"
       - "data/samples/**"
-      - ".github/workflows/etl-ci.yml"
+      - ".github/workflows/**"
   push:
     branches:
       - main
@@ -14,7 +14,7 @@ on:
       - "etl/**"
       - "contracts/**"
       - "data/samples/**"
-      - ".github/workflows/etl-ci.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 concurrency:
