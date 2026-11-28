@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "validate:data": "node scripts/validate-data.ts",
-    "build": "npm run validate:data && next build",
+    "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",

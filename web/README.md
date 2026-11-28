@@ -17,7 +17,14 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The scaffold shell can run before the pipeline exports are available. Feature routes are separate work. Direct font loads, localization, and validation are local once the package dependencies are installed.
+The scaffold shell can run before the pipeline exports are available. To run against the sample exports from the contract examples, set the data directory explicitly. The shell displays a `SAMPLE DATA` banner.
+
+```sh
+TOUCHLINE_DATA_DIR=tests/fixtures/exports npm run validate:data
+TOUCHLINE_DATA_DIR=tests/fixtures/exports npm run dev
+```
+
+Playwright starts its own development server using these exports. Keep the `.sample-data` marker if you copy the fixture directory. Production builds and servers reject marked data directories.
 
 ## Validate and build with ETL exports
 

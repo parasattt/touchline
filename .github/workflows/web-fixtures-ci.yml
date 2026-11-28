@@ -1,0 +1,48 @@
+name: Web fixture CI
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "contracts/**"
+      - ".github/workflows/web-fixtures-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  web-fixtures:
+    name: Validate fixtures, banner and production guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      TOUCHLINE_DATA_DIR: tests/fixtures/exports
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+      - run: npm install --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run validate:data
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-data-banner-screenshots
+          path: web/test-results/**/*.png
+          if-no-files-found: error
+      - name: Confirm the production build rejects sample exports
+        run: |
+          if npm run build > build.log 2>&1; then
+            echo "Production build unexpectedly accepted sample exports."
+            exit 1
+          fi
+          cat build.log
+          grep -F 'Touchline SAMPLE DATA is forbidden in production' build.log

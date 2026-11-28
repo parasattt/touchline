@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "clubs": [
+    {
+      "id": "club-northbridge",
+      "slug": "northbridge",
+      "name": "Northbridge FC",
+      "short_name": "Northbridge",
+      "primary_color": "#31569A",
+      "league": "PL",
+      "aliases": ["NFC"]
+    },
+    {
+      "id": "club-harbour",
+      "slug": "harbour-athletic",
+      "name": "Harbour Athletic",
+      "short_name": "Harbour",
+      "primary_color": "#A93947",
+      "league": "PL",
+      "aliases": ["HAC"]
+    }
+  ]
+}

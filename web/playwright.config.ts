@@ -10,7 +10,8 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --port ${port}`,
     url: `${baseURL}/en`,
-    reuseExistingServer: !process.env.CI,
+    env: { TOUCHLINE_DATA_DIR: "tests/fixtures/exports" },
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

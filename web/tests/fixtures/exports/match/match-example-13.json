@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "id": "match-example-13",
+  "competition_id": "PL",
+  "competition_type": "league",
+  "season": "2026-2027",
+  "matchweek": 13,
+  "status": "finished",
+  "kickoff_utc": "2026-11-28T15:00:00Z",
+  "venue": "Northbridge Ground",
+  "home": {
+    "id": "club-northbridge",
+    "slug": "northbridge",
+    "name": "Northbridge FC",
+    "short_name": "Northbridge",
+    "primary_color": "#31569A"
+  },
+  "away": {
+    "id": "club-harbour",
+    "slug": "harbour-athletic",
+    "name": "Harbour Athletic",
+    "short_name": "Harbour",
+    "primary_color": "#A93947"
+  },
+  "result": {
+    "home": 2,
+    "away": 1
+  },
+  "events": {
+    "availability": "partial",
+    "values": [
+      {
+        "type": "card",
+        "team": "away",
+        "minute": 37,
+        "added_time": null,
+        "player": null,
+        "card": "yellow"
+      },
+      {
+        "type": "goal",
+        "team": "home",
+        "minute": 64,
+        "added_time": null,
+        "player": {
+          "id": "player-noah-voss",
+          "name": "Noah Voss"
+        },
+        "goal_type": "regular"
+      },
+      {
+        "type": "substitution",
+        "team": "home",
+        "minute": 80,
+        "added_time": null,
+        "player_in": null,
+        "player_out": {
+          "id": "player-noah-voss",
+          "name": "Noah Voss"
+        }
+      }
+    ]
+  },
+  "observations": {
+    "shot_xg": {
+      "availability": "unavailable",
+      "values": null
+    },
+    "player_xg": {
+      "availability": "unavailable",
+      "values": null
+    },
+    "player_xa": {
+      "availability": "unavailable",
+      "values": null
+    },
+    "injuries": {
+      "availability": "estimated",
+      "values": [
+        {
+          "player": {
+            "id": "player-abel-nash",
+            "name": "Abel Nash"
+          },
+          "team": "away"
+        }
+      ]
+    },
+    "suspensions": {
+      "availability": "unavailable",
+      "values": null
+    }
+  },
+  "prediction": {
+    "generated_at": "2026-11-24T08:00:00Z",
+    "predicted_score": {
+      "home": 2,
+      "away": 1
+    },
+    "probabilities": {
+      "home_win": 0.55,
+      "draw": 0.25,
+      "away_win": 0.2
+    },
+    "top_scorelines": [
+      {
+        "score": {
+          "home": 2,
+          "away": 1
+        },
+        "probability": 0.12
+      },
+      {
+        "score": {
+          "home": 1,
+          "away": 1
+        },
+        "probability": 0.11
+      }
+    ],
+    "expected_goals": {
+      "home": 1.62,
+      "away": 0.9
+    },
+    "confidence": 0.66,
+    "key_factors": [
+      {
+        "id": "home_defence",
+        "label": {
+          "en": "Home defensive form",
+          "kk": "Үйдегі қорғаныс көрсеткіші",
+          "ru": "Игра в обороне дома"
+        }
+      }
+    ],
+    "why": {
+      "en": "Northbridge have conceded few goals at home recently. That defensive record gives them a slight edge.",
+      "kk": "«Нортбридж» соңғы үй матчтарында аз гол жіберді. Бұл қорғаныс көрсеткіші оларға сәл басымдық береді.",
+      "ru": "«Нортбридж» мало пропускал в последних домашних матчах. Надёжная оборона даёт хозяевам небольшое преимущество."
+    },
+    "predicted_scorers": [
+      {
+        "player": {
+          "id": "player-noah-voss",
+          "name": "Noah Voss"
+        },
+        "team": "home",
+        "minute": 64,
+        "added_time": null,
+        "confidence": 0.28
+      }
+    ],
+    "lineup_status": "probable",
+    "lineups": {
+      "home": {
+        "formation": "4-3-3",
+        "players": [
+          {
+            "player": {
+              "id": "player-emil-morrow",
+              "name": "Emil Morrow"
+            },
+            "position": "GK",
+            "line": 0,
+            "slot": 1,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-mateo-quinn",
+              "name": "Mateo Quinn"
+            },
+            "position": "DF",
+            "line": 1,
+            "slot": 1,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-hugo-ellis",
+              "name": "Hugo Ellis"
+            },
+            "position": "DF",
+            "line": 1,
+            "slot": 2,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-luca-bennett",
+              "name": "Luca Bennett"
+            },
+            "position": "DF",
+            "line": 1,
+            "slot": 3,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-samir-okafor",
+              "name": "Samir Okafor"
+            },
+            "position": "DF",
+            "line": 1,
+            "slot": 4,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-milan-park",
+              "name": "Milan Park"
+            },
+            "position": "MF",
+            "line": 2,
+            "slot": 1,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-idris-reed",
+              "name": "Idris Reed"
+            },
+            "position": "MF",
+            "line": 2,
+            "slot": 2,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-theo-nordin",
+              "name": "Theo Nordin"
+            },
+            "position": "MF",
+            "line": 2,
+            "slot": 3,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-ilya-cole",
+              "name": "Ilya Cole"
+            },
+            "position": "FW",
+            "line": 3,
+            "slot": 1,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-noah-voss",
+              "name": "Noah Voss"
+            },
+            "position": "FW",
+            "line": 3,
+            "slot": 2,
+            "start_probability": 0.86,
+            "form_rating": null
+          },
+          {
+            "player": {
+              "id": "player-tariq-moss",
+              "name": "Tariq Moss"
+            },
+            "position": "FW",
+            "line": 3,
+            "slot": 3,
+            "start_probability": 0.86,
+            "form_rating": null
+          }
+        ]
+      },
+      "away": null
+    },
+    "data_gaps": [
+      "shot_xg",
+      "player_xg",
+      "player_xa",
+      "injuries",
+      "suspensions",
+      "lineups"
+    ]
+  },
+  "prediction_vs_actual": {
+    "outcome_hit": true,
+    "exact_score_hit": true,
+    "rps": 0.12125,
+    "brier": 0.305,
+    "evaluated_at": "2026-11-29T08:00:00Z"
+  }
+}

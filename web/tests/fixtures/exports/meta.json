@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-29T08:00:00Z",
+  "freshness": {
+    "schedule_feed": {
+      "status": "current",
+      "last_success_at": "2026-11-29T07:50:00Z",
+      "data_as_of": null
+    },
+    "shot_feed": {
+      "status": "unavailable",
+      "last_success_at": null,
+      "data_as_of": null
+    }
+  },
+  "model_version": "example-model-1",
+  "prompt_version": "example-prompt-1"
+}
