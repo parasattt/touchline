@@ -548,6 +548,35 @@ body {
   @apply border-t border-border text-sm leading-relaxed text-muted-foreground;
 }
 
+.site-footer-content {
+  @apply flex flex-wrap justify-between gap-x-6 gap-y-3 py-7;
+}
+
+.site-footer-content > div {
+  @apply max-w-[70ch];
+}
+
+.accuracy-summary {
+  @apply mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5;
+}
+
+.accuracy-summary dt,
+.accuracy-record dt {
+  @apply text-sm text-muted-foreground;
+}
+
+.accuracy-summary dd {
+  @apply mt-1 text-2xl font-semibold text-primary;
+}
+
+.accuracy-record {
+  @apply mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3 sm:grid-cols-3 md:grid-cols-4;
+}
+
+.accuracy-record dd {
+  @apply mt-0.5 text-sm font-semibold;
+}
+
 .skip-link {
   @apply fixed start-4 top-4 z-10 rounded-md bg-primary px-4 py-2 text-primary-foreground;
 }

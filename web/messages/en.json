@@ -5,6 +5,8 @@
     "language": "Language",
     "theme": "Switch color theme",
     "skip": "Skip to content",
+    "accuracy": "Prediction accuracy",
+    "sources": "Data sources include ESPN, football-data.co.uk, and openfootball, with additional coverage from football-data.org and API-Football where available.",
     "disclaimer": "AI-generated predictions for entertainment and analysis. Not betting advice."
   },
   "Home": {
@@ -127,5 +129,20 @@
     "difference": "GD",
     "points": "Pts",
     "loading": "Loading league fixtures"
+  },
+  "Accuracy": {
+    "title": "Prediction accuracy",
+    "description": "A record of how published match predictions compared with the final results.",
+    "unavailable": "Accuracy data is not available.",
+    "empty": "No predictions have been evaluated yet.",
+    "evaluatedCount": "Evaluated matches",
+    "hitRate": "Outcome hit rate",
+    "exactHits": "Exact-score hits",
+    "brier": "Brier score",
+    "rps": "Ranked probability score (RPS)",
+    "ledger": "Evaluated predictions",
+    "homeWin": "Home win",
+    "awayWin": "Away win",
+    "evaluatedAt": "Evaluated"
   }
 }
