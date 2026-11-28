@@ -96,7 +96,15 @@ export default async function LocaleLayout({
               {children}
             </main>
             <footer className="site-footer">
-              <div className="site-width py-7">{t("disclaimer")}</div>
+              <div className="site-width site-footer-content">
+                <div>
+                  <p>{t("disclaimer")}</p>
+                  <p className="mt-2">{t("sources")}</p>
+                </div>
+                <Link href="/accuracy" className="text-primary hover:underline">
+                  {t("accuracy")}
+                </Link>
+              </div>
             </footer>
           </TouchlineTheme>
         </NextIntlClientProvider>
