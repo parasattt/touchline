@@ -1,0 +1,785 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://touchline.example/contracts/v1/match.schema.json",
+  "title": "Touchline match detail",
+  "type": "object",
+  "required": ["schema_version", "events", "observations", "prediction", "prediction_vs_actual"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "events": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["availability", "values"],
+      "properties": {
+        "availability": {
+          "enum": ["available", "partial", "unavailable"]
+        },
+        "values": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type", "team", "minute", "added_time", "player", "goal_type"],
+                    "properties": {
+                      "type": {"const": "goal"},
+                      "team": {"$ref": "definitions.json#/$defs/side"},
+                      "minute": {"$ref": "definitions.json#/$defs/minute"},
+                      "added_time": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/added_time"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "player": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/player"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "goal_type": {
+                        "enum": ["regular", "penalty", "own_goal", "unknown"]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type", "team", "minute", "added_time", "player_in", "player_out"],
+                    "properties": {
+                      "type": {"const": "substitution"},
+                      "team": {"$ref": "definitions.json#/$defs/side"},
+                      "minute": {"$ref": "definitions.json#/$defs/minute"},
+                      "added_time": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/added_time"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "player_in": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/player"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "player_out": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/player"},
+                          {"type": "null"}
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type", "team", "minute", "added_time", "player", "card"],
+                    "properties": {
+                      "type": {"const": "card"},
+                      "team": {"$ref": "definitions.json#/$defs/side"},
+                      "minute": {"$ref": "definitions.json#/$defs/minute"},
+                      "added_time": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/added_time"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "player": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/player"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "card": {
+                        "enum": ["yellow", "second_yellow", "red", "unknown"]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {"type": "null"}
+          ]
+        }
+      },
+      "if": {
+        "type": "object",
+        "properties": {
+          "availability": {"const": "unavailable"}
+        },
+        "required": ["availability"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "values": {"type": "null"}
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "not": {"type": "null"}
+          }
+        }
+      }
+    },
+    "observations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shot_xg", "player_xg", "player_xa", "injuries", "suspensions"],
+      "properties": {
+        "shot_xg": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["availability", "values"],
+          "properties": {
+            "availability": {
+              "enum": ["available", "partial", "unavailable"]
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["shot_id", "team", "player", "minute", "added_time", "xg"],
+                    "properties": {
+                      "shot_id": {"$ref": "definitions.json#/$defs/id"},
+                      "team": {"$ref": "definitions.json#/$defs/side"},
+                      "player": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/player"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "minute": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/minute"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "added_time": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/added_time"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "xg": {"$ref": "definitions.json#/$defs/probability"}
+                    }
+                  }
+                },
+                {"type": "null"}
+              ]
+            }
+          },
+          "if": {
+            "type": "object",
+            "properties": {
+              "availability": {"const": "unavailable"}
+            },
+            "required": ["availability"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "values": {"type": "null"}
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "values": {
+                "not": {"type": "null"}
+              }
+            }
+          }
+        },
+        "player_xg": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["availability", "values"],
+          "properties": {
+            "availability": {
+              "enum": ["available", "partial", "unavailable"]
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["player", "team", "value"],
+                    "properties": {
+                      "player": {"$ref": "definitions.json#/$defs/player"},
+                      "team": {"$ref": "definitions.json#/$defs/side"},
+                      "value": {"type": "number", "minimum": 0}
+                    }
+                  }
+                },
+                {"type": "null"}
+              ]
+            }
+          },
+          "if": {
+            "type": "object",
+            "properties": {
+              "availability": {"const": "unavailable"}
+            },
+            "required": ["availability"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "values": {"type": "null"}
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "values": {
+                "not": {"type": "null"}
+              }
+            }
+          }
+        },
+        "player_xa": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["availability", "values"],
+          "properties": {
+            "availability": {
+              "enum": ["available", "partial", "unavailable"]
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["player", "team", "value"],
+                    "properties": {
+                      "player": {"$ref": "definitions.json#/$defs/player"},
+                      "team": {"$ref": "definitions.json#/$defs/side"},
+                      "value": {"type": "number", "minimum": 0}
+                    }
+                  }
+                },
+                {"type": "null"}
+              ]
+            }
+          },
+          "if": {
+            "type": "object",
+            "properties": {
+              "availability": {"const": "unavailable"}
+            },
+            "required": ["availability"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "values": {"type": "null"}
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "values": {
+                "not": {"type": "null"}
+              }
+            }
+          }
+        },
+        "injuries": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["availability", "values"],
+          "properties": {
+            "availability": {
+              "enum": ["available", "partial", "estimated", "unavailable"]
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["player", "team"],
+                    "properties": {
+                      "player": {"$ref": "definitions.json#/$defs/player"},
+                      "team": {"$ref": "definitions.json#/$defs/side"}
+                    }
+                  }
+                },
+                {"type": "null"}
+              ]
+            }
+          },
+          "if": {
+            "type": "object",
+            "properties": {
+              "availability": {"const": "unavailable"}
+            },
+            "required": ["availability"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "values": {"type": "null"}
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "values": {
+                "not": {"type": "null"}
+              }
+            }
+          }
+        },
+        "suspensions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["availability", "values"],
+          "properties": {
+            "availability": {
+              "enum": ["available", "partial", "estimated", "unavailable"]
+            },
+            "values": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["player", "team"],
+                    "properties": {
+                      "player": {"$ref": "definitions.json#/$defs/player"},
+                      "team": {"$ref": "definitions.json#/$defs/side"}
+                    }
+                  }
+                },
+                {"type": "null"}
+              ]
+            }
+          },
+          "if": {
+            "type": "object",
+            "properties": {
+              "availability": {"const": "unavailable"}
+            },
+            "required": ["availability"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "values": {"type": "null"}
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "values": {
+                "not": {"type": "null"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "prediction": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "generated_at",
+            "predicted_score",
+            "probabilities",
+            "top_scorelines",
+            "expected_goals",
+            "confidence",
+            "key_factors",
+            "why",
+            "predicted_scorers",
+            "lineup_status",
+            "lineups",
+            "data_gaps"
+          ],
+          "properties": {
+            "generated_at": {"$ref": "definitions.json#/$defs/utc_timestamp"},
+            "predicted_score": {"$ref": "definitions.json#/$defs/score"},
+            "probabilities": {"$ref": "definitions.json#/$defs/probabilities"},
+            "top_scorelines": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["score", "probability"],
+                "properties": {
+                  "score": {"$ref": "definitions.json#/$defs/score"},
+                  "probability": {"$ref": "definitions.json#/$defs/probability"}
+                }
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "expected_goals": {"$ref": "definitions.json#/$defs/expected_goals"},
+            "confidence": {"$ref": "definitions.json#/$defs/probability"},
+            "key_factors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "label"],
+                "properties": {
+                  "id": {"$ref": "definitions.json#/$defs/id"},
+                  "label": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["en", "kk", "ru"],
+                    "properties": {
+                      "en": {"type": "string", "minLength": 1, "pattern": "\\S"},
+                      "kk": {"type": "string", "minLength": 1, "pattern": "\\S"},
+                      "ru": {"type": "string", "minLength": 1, "pattern": "\\S"}
+                    }
+                  }
+                }
+              },
+              "uniqueItems": true
+            },
+            "why": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["en", "kk", "ru"],
+              "properties": {
+                "en": {
+                  "anyOf": [
+                    {"type": "string", "minLength": 1, "pattern": "\\S"},
+                    {"type": "null"}
+                  ]
+                },
+                "kk": {
+                  "anyOf": [
+                    {"type": "string", "minLength": 1, "pattern": "\\S"},
+                    {"type": "null"}
+                  ]
+                },
+                "ru": {
+                  "anyOf": [
+                    {"type": "string", "minLength": 1, "pattern": "\\S"},
+                    {"type": "null"}
+                  ]
+                }
+              }
+            },
+            "predicted_scorers": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["player", "team", "minute", "added_time", "confidence"],
+                    "properties": {
+                      "player": {"$ref": "definitions.json#/$defs/player"},
+                      "team": {"$ref": "definitions.json#/$defs/side"},
+                      "minute": {"$ref": "definitions.json#/$defs/minute"},
+                      "added_time": {
+                        "anyOf": [
+                          {"$ref": "definitions.json#/$defs/added_time"},
+                          {"type": "null"}
+                        ]
+                      },
+                      "confidence": {"$ref": "definitions.json#/$defs/probability"}
+                    }
+                  }
+                },
+                {"type": "null"}
+              ]
+            },
+            "lineup_status": {
+              "enum": ["probable", "confirmed", null]
+            },
+            "lineups": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["home", "away"],
+              "properties": {
+                "home": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["formation", "players"],
+                      "properties": {
+                        "formation": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[1-9][0-9]?(?:-[1-9][0-9]?){1,4}(?![\\s\\S])"
+                            },
+                            {"type": "null"}
+                          ]
+                        },
+                        "players": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "player",
+                              "position",
+                              "line",
+                              "slot",
+                              "start_probability",
+                              "form_rating"
+                            ],
+                            "properties": {
+                              "player": {"$ref": "definitions.json#/$defs/player"},
+                              "position": {
+                                "anyOf": [
+                                  {
+                                    "enum": ["GK", "DF", "MF", "FW"]
+                                  },
+                                  {"type": "null"}
+                                ]
+                              },
+                              "line": {
+                                "anyOf": [
+                                  {"type": "integer", "minimum": 0, "maximum": 5},
+                                  {"type": "null"}
+                                ]
+                              },
+                              "slot": {
+                                "anyOf": [
+                                  {"type": "integer", "minimum": 1, "maximum": 10},
+                                  {"type": "null"}
+                                ]
+                              },
+                              "start_probability": {
+                                "anyOf": [
+                                  {"$ref": "definitions.json#/$defs/probability"},
+                                  {"type": "null"}
+                                ]
+                              },
+                              "form_rating": {
+                                "anyOf": [
+                                  {"type": "number", "minimum": 0, "maximum": 10},
+                                  {"type": "null"}
+                                ]
+                              }
+                            }
+                          },
+                          "minItems": 11,
+                          "maxItems": 11,
+                          "uniqueItems": true
+                        }
+                      }
+                    },
+                    {"type": "null"}
+                  ]
+                },
+                "away": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["formation", "players"],
+                      "properties": {
+                        "formation": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[1-9][0-9]?(?:-[1-9][0-9]?){1,4}(?![\\s\\S])"
+                            },
+                            {"type": "null"}
+                          ]
+                        },
+                        "players": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "player",
+                              "position",
+                              "line",
+                              "slot",
+                              "start_probability",
+                              "form_rating"
+                            ],
+                            "properties": {
+                              "player": {"$ref": "definitions.json#/$defs/player"},
+                              "position": {
+                                "anyOf": [
+                                  {
+                                    "enum": ["GK", "DF", "MF", "FW"]
+                                  },
+                                  {"type": "null"}
+                                ]
+                              },
+                              "line": {
+                                "anyOf": [
+                                  {"type": "integer", "minimum": 0, "maximum": 5},
+                                  {"type": "null"}
+                                ]
+                              },
+                              "slot": {
+                                "anyOf": [
+                                  {"type": "integer", "minimum": 1, "maximum": 10},
+                                  {"type": "null"}
+                                ]
+                              },
+                              "start_probability": {
+                                "anyOf": [
+                                  {"$ref": "definitions.json#/$defs/probability"},
+                                  {"type": "null"}
+                                ]
+                              },
+                              "form_rating": {
+                                "anyOf": [
+                                  {"type": "number", "minimum": 0, "maximum": 10},
+                                  {"type": "null"}
+                                ]
+                              }
+                            }
+                          },
+                          "minItems": 11,
+                          "maxItems": 11,
+                          "uniqueItems": true
+                        }
+                      }
+                    },
+                    {"type": "null"}
+                  ]
+                }
+              }
+            },
+            "data_gaps": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "historical_form",
+                  "standings",
+                  "team_xg",
+                  "shot_xg",
+                  "player_xg",
+                  "player_xa",
+                  "injuries",
+                  "suspensions",
+                  "lineups",
+                  "events"
+                ]
+              },
+              "uniqueItems": true
+            }
+          },
+          "if": {
+            "type": "object",
+            "properties": {
+              "lineups": {
+                "type": "object",
+                "properties": {
+                  "home": {"type": "null"},
+                  "away": {"type": "null"}
+                },
+                "required": ["home", "away"]
+              }
+            },
+            "required": ["lineups"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "lineup_status": {"type": "null"}
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "lineup_status": {
+                "enum": ["probable", "confirmed"]
+              }
+            }
+          }
+        },
+        {"type": "null"}
+      ]
+    },
+    "prediction_vs_actual": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome_hit", "exact_score_hit", "rps", "brier", "evaluated_at"],
+          "properties": {
+            "outcome_hit": {"type": "boolean"},
+            "exact_score_hit": {"type": "boolean"},
+            "rps": {"$ref": "definitions.json#/$defs/rps"},
+            "brier": {"$ref": "definitions.json#/$defs/brier"},
+            "evaluated_at": {"$ref": "definitions.json#/$defs/utc_timestamp"}
+          },
+          "allOf": [
+            {
+              "if": {
+                "type": "object",
+                "properties": {
+                  "exact_score_hit": {"const": true}
+                },
+                "required": ["exact_score_hit"]
+              },
+              "then": {
+                "type": "object",
+                "properties": {
+                  "outcome_hit": {"const": true}
+                }
+              }
+            }
+          ]
+        },
+        {"type": "null"}
+      ]
+    }
+  },
+  "unevaluatedProperties": false,
+  "allOf": [
+    {"$ref": "definitions.json#/$defs/match_core"},
+    {
+      "if": {
+        "type": "object",
+        "properties": {
+          "status": {"const": "finished"},
+          "prediction": {
+            "not": {"type": "null"}
+          }
+        },
+        "required": ["status", "prediction"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "prediction_vs_actual": {
+            "not": {"type": "null"}
+          }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "prediction_vs_actual": {"type": "null"}
+        }
+      }
+    }
+  ]
+}

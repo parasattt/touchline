@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://touchline.example/contracts/v1/meta.schema.json",
+  "title": "Touchline export metadata",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "generated_at", "freshness", "model_version", "prompt_version"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "generated_at": {"$ref": "definitions.json#/$defs/utc_timestamp"},
+    "freshness": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*(?![\\s\\S])"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "last_success_at", "data_as_of"],
+        "properties": {
+          "status": {
+            "enum": ["current", "stale", "unavailable"]
+          },
+          "last_success_at": {
+            "anyOf": [
+              {"$ref": "definitions.json#/$defs/utc_timestamp"},
+              {"type": "null"}
+            ]
+          },
+          "data_as_of": {
+            "anyOf": [
+              {"$ref": "definitions.json#/$defs/utc_timestamp"},
+              {"type": "null"}
+            ]
+          }
+        },
+        "if": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": ["current", "stale"]
+            }
+          },
+          "required": ["status"]
+        },
+        "then": {
+          "type": "object",
+          "properties": {
+            "last_success_at": {"$ref": "definitions.json#/$defs/utc_timestamp"}
+          }
+        }
+      }
+    },
+    "model_version": {
+      "anyOf": [
+        {"type": "string", "minLength": 1, "pattern": "\\S"},
+        {"type": "null"}
+      ]
+    },
+    "prompt_version": {
+      "anyOf": [
+        {"type": "string", "minLength": 1, "pattern": "\\S"},
+        {"type": "null"}
+      ]
+    }
+  }
+}

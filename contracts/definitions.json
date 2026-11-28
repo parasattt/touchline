@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://touchline.example/contracts/v1/definitions.json",
+  "title": "Touchline v1 shared definitions",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}(?![\\s\\S])"
+    },
+    "slug": {"type": "string", "minLength": 1, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"},
+    "league": {
+      "enum": ["PL", "PD", "BL1", "SA", "FL1"]
+    },
+    "season": {"type": "string", "minLength": 1, "pattern": "^[0-9]{4}-[0-9]{4}(?![\\s\\S])"},
+    "utc_timestamp": {
+      "type": "string",
+      "minLength": 1,
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]+)?Z(?![\\s\\S])"
+    },
+    "probability": {"type": "number", "minimum": 0, "maximum": 1},
+    "probabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home_win", "draw", "away_win"],
+      "properties": {
+        "home_win": {"$ref": "definitions.json#/$defs/probability"},
+        "draw": {"$ref": "definitions.json#/$defs/probability"},
+        "away_win": {"$ref": "definitions.json#/$defs/probability"}
+      }
+    },
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home", "away"],
+      "properties": {
+        "home": {"type": "integer", "minimum": 0},
+        "away": {"type": "integer", "minimum": 0}
+      }
+    },
+    "expected_goals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home", "away"],
+      "properties": {
+        "home": {"type": "number", "minimum": 0},
+        "away": {"type": "number", "minimum": 0}
+      }
+    },
+    "color": {"type": "string", "minLength": 1, "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"},
+    "club_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "slug", "name", "short_name", "primary_color"],
+      "properties": {
+        "id": {"$ref": "definitions.json#/$defs/id"},
+        "slug": {"$ref": "definitions.json#/$defs/slug"},
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "short_name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "primary_color": {"$ref": "definitions.json#/$defs/color"}
+      }
+    },
+    "club_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "slug", "name", "short_name", "league", "aliases", "primary_color"],
+      "properties": {
+        "id": {"$ref": "definitions.json#/$defs/id"},
+        "slug": {"$ref": "definitions.json#/$defs/slug"},
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "short_name": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "league": {"$ref": "definitions.json#/$defs/league"},
+        "aliases": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "pattern": "\\S"},
+          "uniqueItems": true
+        },
+        "primary_color": {"$ref": "definitions.json#/$defs/color"}
+      }
+    },
+    "player": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {"$ref": "definitions.json#/$defs/id"},
+        "name": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "side": {
+      "enum": ["home", "away"]
+    },
+    "outcome": {
+      "enum": ["home_win", "draw", "away_win"]
+    },
+    "match_status": {
+      "enum": ["scheduled", "live", "finished", "postponed", "suspended", "cancelled"]
+    },
+    "match_core": {
+      "type": "object",
+      "required": [
+        "id",
+        "competition_id",
+        "competition_type",
+        "season",
+        "matchweek",
+        "status",
+        "kickoff_utc",
+        "venue",
+        "home",
+        "away",
+        "result"
+      ],
+      "properties": {
+        "id": {"$ref": "definitions.json#/$defs/id"},
+        "competition_id": {"$ref": "definitions.json#/$defs/league"},
+        "competition_type": {"const": "league"},
+        "season": {"$ref": "definitions.json#/$defs/season"},
+        "matchweek": {"type": "integer", "minimum": 1},
+        "status": {"$ref": "definitions.json#/$defs/match_status"},
+        "kickoff_utc": {
+          "anyOf": [
+            {"$ref": "definitions.json#/$defs/utc_timestamp"},
+            {"type": "null"}
+          ]
+        },
+        "venue": {
+          "anyOf": [
+            {"type": "string", "minLength": 1, "pattern": "\\S"},
+            {"type": "null"}
+          ]
+        },
+        "home": {"$ref": "definitions.json#/$defs/club_ref"},
+        "away": {"$ref": "definitions.json#/$defs/club_ref"},
+        "result": {
+          "anyOf": [
+            {"$ref": "definitions.json#/$defs/score"},
+            {"type": "null"}
+          ]
+        }
+      },
+      "if": {
+        "type": "object",
+        "properties": {
+          "status": {"const": "finished"}
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "result": {"$ref": "definitions.json#/$defs/score"}
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "result": {"type": "null"}
+        }
+      }
+    },
+    "fixture": {"$ref": "#/$defs/match_core", "unevaluatedProperties": false},
+    "minute": {"type": "integer", "minimum": 0, "maximum": 90},
+    "added_time": {"type": "integer", "minimum": 0},
+    "rps": {"type": "number", "minimum": 0, "maximum": 1},
+    "brier": {"type": "number", "minimum": 0, "maximum": 2}
+  }
+}
