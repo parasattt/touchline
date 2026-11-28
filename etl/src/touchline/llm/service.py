@@ -1,0 +1,351 @@
+"""LLM narrative generation orchestrator: prompt grounding, 1 retry, fallback, SQLite cache."""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from touchline.db.store import TouchlineStore
+from touchline.llm.client import LlmClient, LlmTransportError
+from touchline.llm.fallback import build_deterministic_fallback
+from touchline.llm.schemas import (
+    SUPPORTED_LANGS,
+    LlmNarrativeOutput,
+    LlmValidationError,
+    SupportedLang,
+    validate_llm_output_against_feature_pack,
+)
+from touchline.models.feature_pack import MatchFeaturePack
+
+logger = logging.getLogger(__name__)
+
+PROMPT_VERSION = "v1.0"
+PREDICTION_VERSION = "v1"
+
+_LANG_NAMES: dict[SupportedLang, str] = {
+    "en": "English",
+    "kk": "Kazakh (Cyrillic script)",
+    "ru": "Russian",
+}
+
+
+@dataclass(frozen=True)
+class GeneratedPrediction:
+    """Single cached or newly generated localized match prediction."""
+
+    prediction_id: str
+    match_id: str
+    lang: SupportedLang
+    inputs_hash: str
+    generated_at: str
+    model: str
+    prompt_version: str
+    used_fallback: bool
+    retry_count: int
+    cache_hit: bool
+    output: LlmNarrativeOutput
+
+
+@dataclass(frozen=True)
+class TrilingualPredictionResult:
+    """Merged en/kk/ru localized predictions assembled into the v1 match contract block."""
+
+    match_id: str
+    inputs_hash: str
+    by_lang: dict[SupportedLang, GeneratedPrediction]
+    contract_prediction: dict[str, Any]
+
+
+def build_prompts(pack: MatchFeaturePack, lang: SupportedLang) -> tuple[str, str]:
+    """Build strict grounded system & user prompts for a single language."""
+    lang_label = _LANG_NAMES[lang]
+    system_prompt = (
+        "You are Touchline's football match analyst. Return ONLY a single valid JSON object "
+        "matching the exact schema requested. Never invent statistics, injuries, or players "
+        "outside the provided feature pack. Never mention bookmakers, odds, or betting. "
+        "Hard invariants:\n"
+        "1. predicted_score MUST be one of baseline.top_scorelines (top 5).\n"
+        "2. probabilities MUST be copied verbatim from baseline.probabilities.\n"
+        "3. predicted_scorers MUST contain exact goal counts matching predicted_score for home "
+        "and away, using ONLY player_id/player_name present in lineups or top_scorer_candidates, "
+        "sorted chronologically with minute in 1..90 and added_time null or 1..5 (total <= 95).\n"
+        f"4. Write key_factors[*].label and why strictly in {lang_label} (2-3 crisp plain-language "
+        "sentences for football fans, citing concrete grounded facts from the feature pack)."
+    )
+    payload = pack.to_llm_prompt_dict()
+    user_prompt = (
+        f"Target language: {lang_label} (code: {lang}).\n"
+        "Required JSON schema:\n"
+        '{"predicted_score": {"home": int, "away": int}, '
+        '"probabilities": {"home_win": float, "draw": float, "away_win": float}, '
+        '"predicted_scorers": [{"player_id": str, "player_name": str, "team": "home"|"away", '
+        '"minute": int, "added_time": int|null, "confidence": float}], '
+        '"key_factors": [{"id": str, "label": str}], '
+        '"why": str}\n\n'
+        "Grounded feature pack (use ONLY these facts):\n"
+        f"{json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}"
+    )
+    return system_prompt, user_prompt
+
+
+def _build_repair_feedback(errors: list[str], lang: SupportedLang) -> str:
+    bullet_list = "\n".join(f"- {e}" for e in errors)
+    return (
+        "Your previous JSON failed strict validation with these exact errors:\n"
+        f"{bullet_list}\n\n"
+        f"Fix every error above and return ONLY the corrected JSON object in {_LANG_NAMES[lang]}."
+    )
+
+
+def generate_localized_prediction(
+    store: TouchlineStore,
+    pack: MatchFeaturePack,
+    *,
+    lang: SupportedLang = "en",
+    client: LlmClient | None = None,
+    version: str = PREDICTION_VERSION,
+    prompt_version: str = PROMPT_VERSION,
+    force_refresh: bool = False,
+    generated_at: str | None = None,
+) -> GeneratedPrediction:
+    """Generate or fetch cached localized prediction by ``(match_id, inputs_hash, lang)``.
+
+    Workflow:
+    1. Check SQLite ``predictions`` cache by ``(match_id, inputs_hash, lang, version)``.
+    2. If configured ``client`` is present, request JSON and validate strictly against ``pack``.
+    3. On validation failure, perform **at most 1 error-feedback retry** with exact errors.
+    4. If client is absent, errors out, or retry fails validation, fall back deterministically.
+    5. Persist validated payload in SQLite cache and return.
+    """
+    if not force_refresh:
+        cached = store.get_cached_prediction(
+            match_id=pack.match_id,
+            inputs_hash=pack.inputs_hash,
+            lang=lang,
+            version=version,
+        )
+        if cached is not None:
+            saved = json.loads(str(cached["payload_json"]))
+            output = LlmNarrativeOutput.model_validate(saved["output"])
+            return GeneratedPrediction(
+                prediction_id=str(cached["prediction_id"]),
+                match_id=pack.match_id,
+                lang=lang,
+                inputs_hash=pack.inputs_hash,
+                generated_at=str(cached["generated_at"]),
+                model=str(cached["model"]),
+                prompt_version=str(cached["prompt_version"]),
+                used_fallback=bool(saved.get("used_fallback", False)),
+                retry_count=int(saved.get("retry_count", 0)),
+                cache_hit=True,
+                output=output,
+            )
+
+    now_utc = generated_at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pred_id = f"pred-{pack.match_id}-{pack.inputs_hash[:12]}-{lang}-{version}"
+
+    used_fallback = False
+    retry_count = 0
+    model_tag = "deterministic_fallback"
+    validated: LlmNarrativeOutput | None = None
+
+    if client is not None and client.is_configured:
+        system_prompt, user_prompt = build_prompts(pack, lang)
+        provider_model = f"{client.provider_name}:{client.model_name}"
+        try:
+            raw_first = client.generate_json(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+            )
+            try:
+                validated = validate_llm_output_against_feature_pack(raw_first, pack, lang)
+                model_tag = provider_model
+            except LlmValidationError as first_err:
+                retry_count = 1
+                logger.warning(
+                    "LLM output for %s (%s) failed validation (%s); attempting 1 retry.",
+                    pack.match_id,
+                    lang,
+                    first_err,
+                )
+                repair_msg = _build_repair_feedback(first_err.errors, lang)
+                raw_second = client.generate_json(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    repair_turns=[(raw_first, repair_msg)],
+                )
+                try:
+                    validated = validate_llm_output_against_feature_pack(raw_second, pack, lang)
+                    model_tag = provider_model
+                except LlmValidationError as second_err:
+                    logger.warning(
+                        "LLM retry for %s (%s) also failed validation (%s); "
+                        "falling back deterministically.",
+                        pack.match_id,
+                        lang,
+                        second_err,
+                    )
+                    used_fallback = True
+                    model_tag = f"deterministic_fallback(from:{provider_model})"
+        except LlmTransportError as exc:
+            logger.warning(
+                "LLM transport error for %s (%s): %s; falling back deterministically.",
+                pack.match_id,
+                lang,
+                exc,
+            )
+            used_fallback = True
+            model_tag = f"deterministic_fallback(error:{provider_model})"
+    else:
+        used_fallback = True
+
+    if validated is None:
+        fallback_obj = build_deterministic_fallback(pack, lang)
+        # Self-validate fallback so every stored prediction obeys 100% of invariants
+        validated = validate_llm_output_against_feature_pack(
+            fallback_obj.model_dump_json(), pack, lang
+        )
+
+    stored_envelope = {
+        "used_fallback": used_fallback,
+        "retry_count": retry_count,
+        "output": validated.model_dump(),
+        "baseline_snapshot": {
+            "expected_goals": pack.baseline["expected_goals"],
+            "top_scorelines": pack.baseline["top_scorelines"],
+            "confidence": pack.baseline["confidence"],
+        },
+    }
+    store.upsert_prediction(
+        prediction_id=pred_id,
+        match_id=pack.match_id,
+        version=version,
+        generated_at=now_utc,
+        model=model_tag,
+        prompt_version=prompt_version,
+        inputs_hash=pack.inputs_hash,
+        lang=lang,
+        payload_json=json.dumps(stored_envelope, ensure_ascii=False),
+    )
+    return GeneratedPrediction(
+        prediction_id=pred_id,
+        match_id=pack.match_id,
+        lang=lang,
+        inputs_hash=pack.inputs_hash,
+        generated_at=now_utc,
+        model=model_tag,
+        prompt_version=prompt_version,
+        used_fallback=used_fallback,
+        retry_count=retry_count,
+        cache_hit=False,
+        output=validated,
+    )
+
+
+def assemble_contract_prediction(
+    pack: MatchFeaturePack,
+    by_lang: dict[SupportedLang, GeneratedPrediction],
+) -> dict[str, Any]:
+    """Merge localized predictions into a contract-compliant ``match.schema.json#prediction``."""
+    anchor_lang: SupportedLang = "en" if "en" in by_lang else next(iter(by_lang))
+    anchor = by_lang[anchor_lang]
+
+    # Align key factors across languages using fallback labels if a language omits a factor id
+    fallback_labels_by_id: dict[str, dict[SupportedLang, str]] = {}
+    for lang in SUPPORTED_LANGS:
+        fb = build_deterministic_fallback(pack, lang)
+        for kf in fb.key_factors:
+            fallback_labels_by_id.setdefault(kf.id, {})[lang] = kf.label
+
+    lang_factor_maps: dict[SupportedLang, dict[str, str]] = {
+        lang: {kf.id: kf.label for kf in pred.output.key_factors} for lang, pred in by_lang.items()
+    }
+    contract_factors: list[dict[str, Any]] = []
+    for idx, kf in enumerate(anchor.output.key_factors):
+        labels: dict[str, str] = {}
+        for lang in SUPPORTED_LANGS:
+            if lang in lang_factor_maps and kf.id in lang_factor_maps[lang]:
+                labels[lang] = lang_factor_maps[lang][kf.id]
+            elif lang in by_lang and idx < len(by_lang[lang].output.key_factors):
+                labels[lang] = by_lang[lang].output.key_factors[idx].label
+            elif kf.id in fallback_labels_by_id and lang in fallback_labels_by_id[kf.id]:
+                labels[lang] = fallback_labels_by_id[kf.id][lang]
+            else:
+                labels[lang] = kf.label
+        contract_factors.append({"id": kf.id, "label": labels})
+
+    why_map: dict[str, str | None] = {
+        lang: (by_lang[lang].output.why if lang in by_lang else None) for lang in SUPPORTED_LANGS
+    }
+    scorers_contract = [
+        {
+            "player": {"id": ev.player_id, "name": ev.player_name},
+            "team": ev.team,
+            "minute": ev.minute,
+            "added_time": ev.added_time,
+            "confidence": ev.confidence,
+        }
+        for ev in anchor.output.predicted_scorers
+    ]
+
+    return {
+        "generated_at": anchor.generated_at,
+        "predicted_score": {
+            "home": anchor.output.predicted_score.home,
+            "away": anchor.output.predicted_score.away,
+        },
+        "probabilities": {
+            "home_win": anchor.output.probabilities.home_win,
+            "draw": anchor.output.probabilities.draw,
+            "away_win": anchor.output.probabilities.away_win,
+        },
+        "top_scorelines": pack.baseline["top_scorelines"],
+        "expected_goals": pack.baseline["expected_goals"],
+        "confidence": pack.baseline["confidence"],
+        "key_factors": contract_factors,
+        "why": why_map,
+        "predicted_scorers": scorers_contract,
+        "lineup_status": pack.lineup_status,
+        "lineups": {
+            "home": pack.home_lineup.to_contract_dict() if pack.home_lineup else None,
+            "away": pack.away_lineup.to_contract_dict() if pack.away_lineup else None,
+        },
+        "data_gaps": list(pack.data_gaps),
+    }
+
+
+def generate_trilingual_prediction(
+    store: TouchlineStore,
+    pack: MatchFeaturePack,
+    *,
+    langs: Sequence[SupportedLang] = SUPPORTED_LANGS,
+    client: LlmClient | None = None,
+    version: str = PREDICTION_VERSION,
+    prompt_version: str = PROMPT_VERSION,
+    force_refresh: bool = False,
+    generated_at: str | None = None,
+) -> TrilingualPredictionResult:
+    """Lazily generate/load predictions across requested languages and assemble contract block."""
+    by_lang: dict[SupportedLang, GeneratedPrediction] = {}
+    for lang in langs:
+        by_lang[lang] = generate_localized_prediction(
+            store,
+            pack,
+            lang=lang,
+            client=client,
+            version=version,
+            prompt_version=prompt_version,
+            force_refresh=force_refresh,
+            generated_at=generated_at,
+        )
+    contract_pred = assemble_contract_prediction(pack, by_lang)
+    return TrilingualPredictionResult(
+        match_id=pack.match_id,
+        inputs_hash=pack.inputs_hash,
+        by_lang=by_lang,
+        contract_prediction=contract_pred,
+    )
