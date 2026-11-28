@@ -1,0 +1,8 @@
+{
+  "checked_at_utc": "2026-11-28T18:37:50.274785+00:00",
+  "url": "https://understat.com/league/EPL/2026",
+  "http_status": 200,
+  "detected_state": "site_offline_maintenance",
+  "visible_message": "Understat.com We will come back soon",
+  "note": "Understat returns HTTP 200 HTML error page (/css/errors.css) on all league & AJAX endpoints."
+}

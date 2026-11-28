@@ -1,0 +1,2320 @@
+{
+  "generated_at_utc": "2026-11-28T18:39:56.964287+00:00",
+  "results": {
+    "football_data_org": {
+      "source": "football-data.org v4",
+      "status": "auth_required",
+      "checked_at_utc": "2026-11-28T18:37:41.808755+00:00",
+      "summary": "FOOTBALL_DATA_ORG_KEY not set. GET /competitions/PL returned HTTP 403; GET /competitions returned HTTP 200.",
+      "leagues_2026_27": {
+        "PL": {
+          "name": "Premier League",
+          "plan": "TIER_ONE",
+          "currentSeason": {
+            "id": 2502,
+            "startDate": "2026-08-21",
+            "endDate": "2027-05-30",
+            "currentMatchday": 12,
+            "winner": null
+          }
+        },
+        "FL1": {
+          "name": "Ligue 1",
+          "plan": "TIER_ONE",
+          "currentSeason": {
+            "id": 2497,
+            "startDate": "2026-08-22",
+            "endDate": "2027-05-29",
+            "currentMatchday": 12,
+            "winner": null
+          }
+        },
+        "BL1": {
+          "name": "Bundesliga",
+          "plan": "TIER_ONE",
+          "currentSeason": {
+            "id": 2522,
+            "startDate": "2026-08-28",
+            "endDate": "2027-05-22",
+            "currentMatchday": 11,
+            "winner": null
+          }
+        },
+        "SA": {
+          "name": "Serie A",
+          "plan": "TIER_ONE",
+          "currentSeason": {
+            "id": 2494,
+            "startDate": "2026-08-23",
+            "endDate": "2027-05-30",
+            "currentMatchday": 13,
+            "winner": null
+          }
+        },
+        "PD": {
+          "name": "Primera Division",
+          "plan": "TIER_ONE",
+          "currentSeason": {
+            "id": 2518,
+            "startDate": "2026-08-16",
+            "endDate": "2027-05-30",
+            "currentMatchday": 14,
+            "winner": null
+          }
+        }
+      },
+      "fields_observed": [
+        "message",
+        "errorCode"
+      ],
+      "sample_files": [
+        "data/samples/football_data_org_pl_unauth.json",
+        "data/samples/football_data_org_competitions.json"
+      ],
+      "rate_limit_notes": "Free tier: 10 req/min (6s throttle enforced). Key required.",
+      "errors": [],
+      "extra": {
+        "competitions_endpoint": {
+          "status_code": 200,
+          "target_competitions": {
+            "PL": {
+              "name": "Premier League",
+              "plan": "TIER_ONE",
+              "currentSeason": {
+                "id": 2502,
+                "startDate": "2026-08-21",
+                "endDate": "2027-05-30",
+                "currentMatchday": 12,
+                "winner": null
+              }
+            },
+            "FL1": {
+              "name": "Ligue 1",
+              "plan": "TIER_ONE",
+              "currentSeason": {
+                "id": 2497,
+                "startDate": "2026-08-22",
+                "endDate": "2027-05-29",
+                "currentMatchday": 12,
+                "winner": null
+              }
+            },
+            "BL1": {
+              "name": "Bundesliga",
+              "plan": "TIER_ONE",
+              "currentSeason": {
+                "id": 2522,
+                "startDate": "2026-08-28",
+                "endDate": "2027-05-22",
+                "currentMatchday": 11,
+                "winner": null
+              }
+            },
+            "SA": {
+              "name": "Serie A",
+              "plan": "TIER_ONE",
+              "currentSeason": {
+                "id": 2494,
+                "startDate": "2026-08-23",
+                "endDate": "2027-05-30",
+                "currentMatchday": 13,
+                "winner": null
+              }
+            },
+            "PD": {
+              "name": "Primera Division",
+              "plan": "TIER_ONE",
+              "currentSeason": {
+                "id": 2518,
+                "startDate": "2026-08-16",
+                "endDate": "2027-05-30",
+                "currentMatchday": 14,
+                "winner": null
+              }
+            }
+          }
+        }
+      }
+    },
+    "understat": {
+      "source": "Understat (understatAPI)",
+      "status": "failed",
+      "checked_at_utc": "2026-11-28T18:37:50.274785+00:00",
+      "summary": "Understat.com is offline (returns HTTP 200 maintenance page: 'We will come back soon').",
+      "leagues_2026_27": {
+        "EPL": {
+          "status": "offline_maintenance"
+        },
+        "La_Liga": {
+          "status": "offline_maintenance"
+        },
+        "Bundesliga": {
+          "status": "offline_maintenance"
+        },
+        "Serie_A": {
+          "status": "offline_maintenance"
+        },
+        "Ligue_1": {
+          "status": "offline_maintenance"
+        }
+      },
+      "fields_observed": [],
+      "sample_files": [
+        "data/samples/understat_maintenance_response.html",
+        "data/samples/understat_probe_status.json"
+      ],
+      "rate_limit_notes": "N/A while offline; normally >= 1.5s polite delay between requests.",
+      "errors": [
+        "Site-wide outage: 'We will come back soon' on /league/* and /getLeagueData/*"
+      ],
+      "extra": {
+        "direct_epl_2026_status": 200,
+        "direct_epl_2026_len": 26719,
+        "direct_epl_2026_text_preview": "Understat.com We will come back soon"
+      }
+    },
+    "football_data_co_uk": {
+      "source": "football-data.co.uk CSV",
+      "status": "ok",
+      "checked_at_utc": "2026-11-28T18:37:50.868658+00:00",
+      "summary": "5/5 leagues have 2026/27 CSV rows; 0 errors.",
+      "leagues_2026_27": {
+        "EPL": {
+          "code": "E0",
+          "status_code": 200,
+          "row_count": 110,
+          "team_count": 20,
+          "teams": [
+            "Arsenal",
+            "Aston Villa",
+            "Bournemouth",
+            "Brentford",
+            "Brighton",
+            "Chelsea",
+            "Coventry",
+            "Crystal Palace",
+            "Everton",
+            "Fulham",
+            "Hull",
+            "Ipswich",
+            "Leeds",
+            "Liverpool",
+            "Man City",
+            "Man United",
+            "Newcastle",
+            "Nott'm Forest",
+            "Sunderland",
+            "Tottenham"
+          ],
+          "first_date": "21/08/2026",
+          "last_date": "23/11/2026",
+          "column_count": 114
+        },
+        "La_Liga": {
+          "code": "SP1",
+          "status_code": 200,
+          "row_count": 129,
+          "team_count": 20,
+          "teams": [
+            "Alaves",
+            "Ath Bilbao",
+            "Ath Madrid",
+            "Barcelona",
+            "Betis",
+            "Celta",
+            "Elche",
+            "Espanol",
+            "Getafe",
+            "La Coruna",
+            "Levante",
+            "Malaga",
+            "Osasuna",
+            "Real Madrid",
+            "Santander",
+            "Sevilla",
+            "Sociedad",
+            "Valencia",
+            "Vallecano",
+            "Villarreal"
+          ],
+          "first_date": "15/08/2026",
+          "last_date": "23/11/2026",
+          "column_count": 113
+        },
+        "Bundesliga": {
+          "code": "D1",
+          "status_code": 200,
+          "row_count": 90,
+          "team_count": 18,
+          "teams": [
+            "Augsburg",
+            "Bayern Munich",
+            "Dortmund",
+            "Ein Frankfurt",
+            "Elversberg",
+            "FC Koln",
+            "Freiburg",
+            "Hamburg",
+            "Hoffenheim",
+            "Leverkusen",
+            "M'gladbach",
+            "Mainz",
+            "Paderborn",
+            "RB Leipzig",
+            "Schalke 04",
+            "Stuttgart",
+            "Union Berlin",
+            "Werder Bremen"
+          ],
+          "first_date": "28/08/2026",
+          "last_date": "22/11/2026",
+          "column_count": 113
+        },
+        "Serie_A": {
+          "code": "I1",
+          "status_code": 200,
+          "row_count": 120,
+          "team_count": 20,
+          "teams": [
+            "Atalanta",
+            "Bologna",
+            "Cagliari",
+            "Como",
+            "Fiorentina",
+            "Frosinone",
+            "Genoa",
+            "Inter",
+            "Juventus",
+            "Lazio",
+            "Lecce",
+            "Milan",
+            "Monza",
+            "Napoli",
+            "Parma",
+            "Roma",
+            "Sassuolo",
+            "Torino",
+            "Udinese",
+            "Venezia"
+          ],
+          "first_date": "22/08/2026",
+          "last_date": "23/11/2026",
+          "column_count": 113
+        },
+        "Ligue_1": {
+          "code": "F1",
+          "status_code": 200,
+          "row_count": 99,
+          "team_count": 18,
+          "teams": [
+            "Angers",
+            "Auxerre",
+            "Brest",
+            "Le Havre",
+            "Le Mans",
+            "Lens",
+            "Lille",
+            "Lorient",
+            "Lyon",
+            "Marseille",
+            "Monaco",
+            "Nice",
+            "Paris FC",
+            "Paris SG",
+            "Rennes",
+            "Strasbourg",
+            "Toulouse",
+            "Troyes"
+          ],
+          "first_date": "21/08/2026",
+          "last_date": "22/11/2026",
+          "column_count": 113
+        }
+      },
+      "fields_observed": [
+        "Div",
+        "Date",
+        "Time",
+        "HomeTeam",
+        "AwayTeam",
+        "FTHG",
+        "FTAG",
+        "FTR",
+        "HTHG",
+        "HTAG",
+        "HTR",
+        "Referee",
+        "HxG",
+        "AxG",
+        "HS",
+        "AS",
+        "HST",
+        "AST",
+        "HF",
+        "AF",
+        "HC",
+        "AC",
+        "HY",
+        "AY",
+        "HR",
+        "AR",
+        "B365H",
+        "B365D",
+        "B365A",
+        "BFDH",
+        "BFDD",
+        "BFDA",
+        "BVH",
+        "BVD",
+        "BVA",
+        "BWH",
+        "BWD",
+        "BWA",
+        "PPH",
+        "PPD"
+      ],
+      "sample_files": [
+        "data/samples/football_data_co_uk_2627_E0.csv"
+      ],
+      "rate_limit_notes": "Static CSV downloads; polite 0.5s spacing + local caching.",
+      "errors": [],
+      "extra": {
+        "E0_1415_rows": 380,
+        "E0_2425_rows": 380,
+        "E0_2526_rows": 380,
+        "E0_9394_rows": 462
+      }
+    },
+    "clubelo": {
+      "source": "ClubElo (api.clubelo.com + clubelo.com/Ranking check)",
+      "status": "failed",
+      "checked_at_utc": "2026-11-28T18:41:26.338802+00:00",
+      "summary": "api.clubelo.com CSV API timed out (HTTP & HTTPS unreachable). Single GET https://clubelo.com/Ranking embedded Vega JSON returned Level-1 Elo for 0/5 leagues.",
+      "leagues_2026_27": {
+        "EPL": {
+          "fed": "ENG",
+          "level1_club_count": 17,
+          "clubs": [
+            "Arsenal",
+            "Aston Villa",
+            "Bournemouth",
+            "Brentford",
+            "Brighton",
+            "Chelsea",
+            "Crystal Palace",
+            "Everton",
+            "Forest",
+            "Fulham",
+            "Leeds",
+            "Liverpool",
+            "Man City",
+            "Man United",
+            "Newcastle",
+            "Sunderland",
+            "Tottenham"
+          ],
+          "sample_top3": [
+            {
+              "name": "Arsenal",
+              "tlc": "ARS",
+              "elo": 2041.13,
+              "colour": "#CE1042"
+            },
+            {
+              "name": "Man City",
+              "tlc": "MCI",
+              "elo": 1994.95,
+              "colour": "#00b7db"
+            },
+            {
+              "name": "Liverpool",
+              "tlc": "LIV",
+              "elo": 1950.46,
+              "colour": "#d00027"
+            }
+          ]
+        },
+        "La_Liga": {
+          "fed": "ESP",
+          "level1_club_count": 12,
+          "clubs": [
+            "Alaves",
+            "Athletic Club",
+            "Atlético",
+            "Barcelona",
+            "Betis",
+            "Celta",
+            "Rayo Vallecano",
+            "Real Madrid",
+            "Real Sociedad",
+            "Sevilla",
+            "Valencia",
+            "Villarreal"
+          ],
+          "sample_top3": [
+            {
+              "name": "Barcelona",
+              "tlc": "BAR",
+              "elo": 2035.92,
+              "colour": "#A4234B"
+            },
+            {
+              "name": "Real Madrid",
+              "tlc": "RMA",
+              "elo": 2005.76,
+              "colour": "#FFFFFF"
+            },
+            {
+              "name": "Atlético",
+              "tlc": "ATM",
+              "elo": 1916.65,
+              "colour": "#2c06ff"
+            }
+          ]
+        },
+        "Bundesliga": {
+          "fed": "GER",
+          "level1_club_count": 9,
+          "clubs": [
+            "Bayern München",
+            "Dortmund",
+            "Frankfurt",
+            "Freiburg",
+            "Hoffenheim",
+            "Leverkusen",
+            "RB Leipzig",
+            "Stuttgart",
+            "Werder"
+          ],
+          "sample_top3": [
+            {
+              "name": "Bayern München",
+              "tlc": "BMU",
+              "elo": 2027.51,
+              "colour": "#ed1248"
+            },
+            {
+              "name": "Dortmund",
+              "tlc": "DOR",
+              "elo": 1908.31,
+              "colour": "#ffe600"
+            },
+            {
+              "name": "Leverkusen",
+              "tlc": "LEV",
+              "elo": 1870.83,
+              "colour": "#e2001a"
+            }
+          ]
+        },
+        "Serie_A": {
+          "fed": "ITA",
+          "level1_club_count": 9,
+          "clubs": [
+            "Atalanta",
+            "Bologna",
+            "Como",
+            "Internazionale",
+            "Juventus",
+            "Lazio",
+            "Milan",
+            "Napoli",
+            "Roma"
+          ],
+          "sample_top3": [
+            {
+              "name": "Internazionale",
+              "tlc": "INT",
+              "elo": 1951.31,
+              "colour": "#0055A0"
+            },
+            {
+              "name": "Roma",
+              "tlc": "ROM",
+              "elo": 1874.6,
+              "colour": "#F1AD18"
+            },
+            {
+              "name": "Como",
+              "tlc": "COM",
+              "elo": 1844.28,
+              "colour": "#FFF"
+            }
+          ]
+        },
+        "Ligue_1": {
+          "fed": "FRA",
+          "level1_club_count": 8,
+          "clubs": [
+            "Lens",
+            "Lille",
+            "Lyon",
+            "Marseille",
+            "Monaco",
+            "Paris FC",
+            "Paris SG",
+            "Rennes"
+          ],
+          "sample_top3": [
+            {
+              "name": "Paris SG",
+              "tlc": "PSG",
+              "elo": 1986.55,
+              "colour": "#ED1C24"
+            },
+            {
+              "name": "Monaco",
+              "tlc": "MON",
+              "elo": 1788.81,
+              "colour": "#D6A50A"
+            },
+            {
+              "name": "Lyon",
+              "tlc": "LYO",
+              "elo": 1782.75,
+              "colour": "#F4C400"
+            }
+          ]
+        }
+      },
+      "fields_observed": [
+        "Name",
+        "TLC",
+        "Elo",
+        "FedURL",
+        "Federation",
+        "Level",
+        "Colour",
+        "Golo"
+      ],
+      "sample_files": [
+        "data/samples/clubelo_probe_2026-11-28.json"
+      ],
+      "rate_limit_notes": "api.clubelo.com unreachable; clubelo.com/Ranking returns all clubs in 1 GET (cache daily).",
+      "errors": [
+        "http://api.clubelo.com/2026-11-28: ConnectTimeout",
+        "https://api.clubelo.com/2026-11-28: ConnectTimeout"
+      ],
+      "extra": {
+        "api_http_error": "ConnectTimeout: timed out",
+        "api_https_error": "ConnectTimeout: timed out",
+        "web_ranking_status": 200,
+        "web_ranking_bytes": 1295568,
+        "parsed_total_clubs": 100
+      }
+    },
+    "openfootball": {
+      "source": "openfootball/football.json",
+      "status": "partial",
+      "checked_at_utc": "2026-11-28T18:38:23.519032+00:00",
+      "summary": "5/5 leagues have complete 2026-27 fixture schedules, but scores stopped updating on 2026-09-20 (stale by ~2 months).",
+      "leagues_2026_27": {
+        "EPL": {
+          "file": "en.1.json",
+          "status_code": 200,
+          "available": true,
+          "name": "English Premier League 2026/27",
+          "total_matches": 380,
+          "scored_matches": 45,
+          "max_scored_date": "2026-09-20",
+          "team_count": 20,
+          "teams": [
+            "AFC Bournemouth",
+            "Arsenal FC",
+            "Aston Villa FC",
+            "Brentford FC",
+            "Brighton & Hove Albion FC",
+            "Chelsea FC",
+            "Coventry City FC",
+            "Crystal Palace FC",
+            "Everton FC",
+            "Fulham FC",
+            "Hull City AFC",
+            "Ipswich Town FC",
+            "Leeds United FC",
+            "Liverpool FC",
+            "Manchester City FC",
+            "Manchester United FC",
+            "Newcastle United FC",
+            "Nottingham Forest FC",
+            "Sunderland AFC",
+            "Tottenham Hotspur FC"
+          ],
+          "first_date": "2026-08-21",
+          "last_date": "2027-05-30"
+        },
+        "La_Liga": {
+          "file": "es.1.json",
+          "status_code": 200,
+          "available": true,
+          "name": "Spain Primera División 2026/27",
+          "total_matches": 380,
+          "scored_matches": 64,
+          "max_scored_date": "2026-09-20",
+          "team_count": 20,
+          "teams": [
+            "Athletic Club",
+            "CA Osasuna",
+            "Club Atlético de Madrid",
+            "Deportivo Alavés",
+            "Elche CF",
+            "FC Barcelona",
+            "Getafe CF",
+            "Levante UD",
+            "Málaga CF",
+            "RC Celta de Vigo",
+            "RC Deportivo La Coruña",
+            "RCD Espanyol de Barcelona",
+            "Rayo Vallecano de Madrid",
+            "Real Betis Balompié",
+            "Real Madrid CF",
+            "Real Racing Club de Santander",
+            "Real Sociedad de Fútbol",
+            "Sevilla FC",
+            "Valencia CF",
+            "Villarreal CF"
+          ],
+          "first_date": "2026-08-15",
+          "last_date": "2027-05-30"
+        },
+        "Bundesliga": {
+          "file": "de.1.json",
+          "status_code": 200,
+          "available": true,
+          "name": "Deutsche Bundesliga 2026/27",
+          "total_matches": 306,
+          "scored_matches": 33,
+          "max_scored_date": "2026-09-20",
+          "team_count": 18,
+          "teams": [
+            "1. FC Köln",
+            "1. FC Union Berlin",
+            "1. FSV Mainz 05",
+            "Bayer 04 Leverkusen",
+            "Borussia Dortmund",
+            "Borussia Mönchengladbach",
+            "Eintracht Frankfurt",
+            "FC Augsburg",
+            "FC Bayern München",
+            "FC Schalke 04",
+            "Hamburger SV",
+            "RB Leipzig",
+            "SC Freiburg",
+            "SC Paderborn 07",
+            "SV 07 Elversberg",
+            "SV Werder Bremen",
+            "TSG 1899 Hoffenheim",
+            "VfB Stuttgart"
+          ],
+          "first_date": "2026-08-28",
+          "last_date": "2027-05-22"
+        },
+        "Serie_A": {
+          "file": "it.1.json",
+          "status_code": 200,
+          "available": true,
+          "name": "Italian Serie A 2026/27",
+          "total_matches": 380,
+          "scored_matches": 50,
+          "max_scored_date": "2026-09-20",
+          "team_count": 20,
+          "teams": [
+            "AC Milan",
+            "AC Monza",
+            "ACF Fiorentina",
+            "AS Roma",
+            "Atalanta BC",
+            "Bologna FC 1909",
+            "Cagliari Calcio",
+            "Como 1907",
+            "FC Internazionale Milano",
+            "Frosinone Calcio",
+            "Genoa CFC",
+            "Juventus FC",
+            "Parma Calcio 1913",
+            "SS Lazio",
+            "SSC Napoli",
+            "Torino FC",
+            "US Lecce",
+            "US Sassuolo Calcio",
+            "Udinese Calcio",
+            "Venezia FC"
+          ],
+          "first_date": "2026-08-22",
+          "last_date": "2027-05-30"
+        },
+        "Ligue_1": {
+          "file": "fr.1.json",
+          "status_code": 200,
+          "available": true,
+          "name": "French Ligue 1 2026/27",
+          "total_matches": 306,
+          "scored_matches": 41,
+          "max_scored_date": "2026-09-20",
+          "team_count": 18,
+          "teams": [
+            "AJ Auxerre",
+            "AS Monaco FC",
+            "Angers SCO",
+            "ES Troyes AC",
+            "FC Lorient",
+            "Le Havre AC",
+            "Le Mans FC",
+            "Lille OSC",
+            "OGC Nice",
+            "Olympique Lyonnais",
+            "Olympique de Marseille",
+            "Paris FC",
+            "Paris Saint-Germain FC",
+            "RC Strasbourg Alsace",
+            "Racing Club de Lens",
+            "Stade Brestois 29",
+            "Stade Rennais FC 1901",
+            "Toulouse FC"
+          ],
+          "first_date": "2026-08-21",
+          "last_date": "2027-05-29"
+        }
+      },
+      "fields_observed": [
+        "date",
+        "round",
+        "score",
+        "team1",
+        "team2",
+        "time"
+      ],
+      "sample_files": [
+        "data/samples/openfootball_2026-27_en.1.json"
+      ],
+      "rate_limit_notes": "GitHub raw files (CC0 / Public Domain); no auth required.",
+      "errors": [],
+      "extra": {
+        "available_season_dirs": [
+          "2020",
+          "2020-21",
+          "2021-22",
+          "2022-23",
+          "2023-24",
+          "2024-25",
+          "2025",
+          "2025-26",
+          "2026",
+          "2026-27"
+        ],
+        "files_in_2026_27": [
+          "de.1.json",
+          "en.1.json",
+          "en.2.json",
+          "es.1.json",
+          "fr.1.json",
+          "it.1.json",
+          "nl.1.json",
+          "pt.1.json"
+        ]
+      }
+    },
+    "transfermarkt": {
+      "source": "transfermarkt-datasets",
+      "status": "partial",
+      "checked_at_utc": "2026-11-28T18:38:25.747188+00:00",
+      "summary": "Repo pushed_at=2026-09-05T09:07:49Z; 2026 games={}; max dates={'L1': '2026-05-16', 'FR1': '2026-05-17', 'GB1': '2026-05-24', 'ES1': '2026-05-24', 'IT1': '2026-05-24'}.",
+      "leagues_2026_27": {
+        "EPL": {
+          "comp_id": "GB1",
+          "total_clubs_ever": 37,
+          "last_season_2026_count": 0,
+          "last_season_2025_count": 20,
+          "sample_clubs": [
+            "Arsenal FC",
+            "Burnley FC",
+            "Brentford FC",
+            "Brighton & Hove Albion",
+            "Tottenham Hotspur"
+          ]
+        },
+        "La_Liga": {
+          "comp_id": "ES1",
+          "total_clubs_ever": 33,
+          "last_season_2026_count": 0,
+          "last_season_2025_count": 20,
+          "sample_clubs": [
+            "Valencia CF",
+            "Villarreal CF",
+            "Deportivo Alavés",
+            "Girona FC",
+            "Atlético de Madrid"
+          ]
+        },
+        "Bundesliga": {
+          "comp_id": "L1",
+          "total_clubs_ever": 31,
+          "last_season_2026_count": 0,
+          "last_season_2025_count": 18,
+          "sample_clubs": [
+            "Bayer 04 Leverkusen",
+            "Borussia Dortmund",
+            "FC Augsburg",
+            "Borussia Mönchengladbach",
+            "1. Fußballclub Heidenheim 1846"
+          ]
+        },
+        "Serie_A": {
+          "comp_id": "IT1",
+          "total_clubs_ever": 39,
+          "last_season_2026_count": 0,
+          "last_season_2025_count": 20,
+          "sample_clubs": [
+            "US Lecce",
+            "Bologna Football Club 1909",
+            "Como 1907",
+            "Associazione Sportiva Roma",
+            "Parma Calcio 1913"
+          ]
+        },
+        "Ligue_1": {
+          "comp_id": "FR1",
+          "total_clubs_ever": 36,
+          "last_season_2026_count": 0,
+          "last_season_2025_count": 18,
+          "sample_clubs": [
+            "Paris FC",
+            "Olympique Lyon",
+            "LOSC Lille",
+            "FC Lorient",
+            "Angers SCO"
+          ]
+        }
+      },
+      "fields_observed": [
+        "club_id",
+        "club_code",
+        "name",
+        "domestic_competition_id",
+        "total_market_value",
+        "squad_size",
+        "average_age",
+        "foreigners_number",
+        "foreigners_percentage",
+        "national_team_players",
+        "stadium_name",
+        "stadium_seats",
+        "net_transfer_record",
+        "coach_name",
+        "last_season",
+        "filename",
+        "url"
+      ],
+      "sample_files": [
+        "data/samples/transfermarkt_clubs_sample.csv",
+        "data/samples/transfermarkt_meta.json"
+      ],
+      "rate_limit_notes": "Weekly refreshed bulk dataset (R2 CDN / Kaggle); download weekly, cache locally.",
+      "errors": [],
+      "extra": {
+        "repo_pushed_at": "2026-09-05T09:07:49Z",
+        "repo_license": "CC0-1.0",
+        "recent_releases": [],
+        "readme_r2_urls": [
+          "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/players.csv.gz",
+          "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.duckdb",
+          "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.zip"
+        ],
+        "readme_mentions_duckdb": true,
+        "readme_mentions_kaggle": true,
+        "clubs_url": "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/clubs.csv.gz",
+        "total_clubs": 796,
+        "games_csv_gz_head": {
+          "status": 200,
+          "content_length": "4995595",
+          "last_modified": "Sat, 05 Sep 2026 09:12:20 GMT"
+        },
+        "head_competitions.csv.gz": {
+          "status": 200,
+          "content_length": "2242",
+          "last_modified": "Sat, 05 Sep 2026 09:12:02 GMT"
+        },
+        "head_players.csv.gz": {
+          "status": 200,
+          "content_length": "4389958",
+          "last_modified": "Sat, 05 Sep 2026 09:12:22 GMT"
+        },
+        "head_game_lineups.csv.gz": {
+          "status": 200,
+          "content_length": "125814089",
+          "last_modified": "Sat, 05 Sep 2026 09:12:19 GMT"
+        },
+        "head_player_valuations.csv.gz": {
+          "status": 200,
+          "content_length": "7197935",
+          "last_modified": "Sat, 05 Sep 2026 09:12:22 GMT"
+        },
+        "games_fields": [
+          "game_id",
+          "competition_id",
+          "season",
+          "round",
+          "date",
+          "home_club_id",
+          "away_club_id",
+          "home_club_goals",
+          "away_club_goals",
+          "home_club_position",
+          "away_club_position",
+          "home_club_manager_name",
+          "away_club_manager_name",
+          "stadium",
+          "attendance",
+          "referee",
+          "url",
+          "home_club_formation",
+          "away_club_formation",
+          "home_club_name",
+          "away_club_name",
+          "aggregate",
+          "competition_type"
+        ],
+        "games_max_date_by_comp": {
+          "L1": "2026-05-16",
+          "FR1": "2026-05-17",
+          "GB1": "2026-05-24",
+          "ES1": "2026-05-24",
+          "IT1": "2026-05-24"
+        },
+        "games_2026_count_by_comp": {}
+      }
+    },
+    "api_football": {
+      "source": "API-Football v3",
+      "status": "auth_required",
+      "checked_at_utc": "2026-11-28T18:38:30.920029+00:00",
+      "summary": "API_FOOTBALL_KEY not set. GET /status returned HTTP 403 with errors={'token': 'Missing application key, Check our documentation on how to add your API key in headers.', 'error': '4xHe'}.",
+      "leagues_2026_27": {},
+      "fields_observed": [
+        "get",
+        "parameters",
+        "errors",
+        "results",
+        "paging",
+        "response"
+      ],
+      "sample_files": [
+        "data/samples/api_football_status.json"
+      ],
+      "rate_limit_notes": "Free plan: 100 req/day; verify whether free plan allows 2026/27 season once key is supplied.",
+      "errors": [],
+      "extra": {
+        "rate_headers": {}
+      }
+    },
+    "soccerdata": {
+      "source": "soccerdata wrapper",
+      "status": "failed",
+      "checked_at_utc": "2026-11-28T18:38:34.284217+00:00",
+      "summary": "soccerdata v2026.43.0: MatchHistory 2627=0 rows, ESPN 2627=380; ClubElo & Understat wrappers blocked by upstream outages; pulls heavy deps (selenium, tls_requests, pytest downgrade).",
+      "leagues_2026_27": {},
+      "fields_observed": [],
+      "sample_files": [
+        "data/samples/soccerdata_probe.json"
+      ],
+      "rate_limit_notes": "Caches under ~/soccerdata/data; direct lightweight httpx adapters preferred over heavy soccerdata deps.",
+      "errors": [
+        "sd.MatchHistory(2627): ConnectionError: Could not download https://www.football-data.co.uk/mmz4281/2627/E0.csv."
+      ],
+      "extra": {
+        "version": "2026.43.0",
+        "available_classes": [
+          "Understat",
+          "MatchHistory",
+          "ClubElo",
+          "ESPN",
+          "FBref"
+        ],
+        "skipped_upstream_down": [
+          "ClubElo (api.clubelo.com timed out in prior run)",
+          "Understat (understat.com maintenance page)"
+        ],
+        "espn_2627_rows": 380,
+        "espn_columns": [
+          "date",
+          "home_team",
+          "away_team",
+          "game_id",
+          "league_id"
+        ]
+      }
+    },
+    "espn": {
+      "source": "ESPN Public Soccer API (substitute candidate)",
+      "status": "ok",
+      "checked_at_utc": "2026-11-28T18:39:39.802097+00:00",
+      "summary": "5/5 leagues live for 2026/27 with fixtures, standings, venues, formations, lineups, player stats (no xG).",
+      "leagues_2026_27": {
+        "EPL": {
+          "slug": "eng.1",
+          "teams_status": 200,
+          "team_count": 20,
+          "teams": [
+            "AFC Bournemouth",
+            "Arsenal",
+            "Aston Villa",
+            "Brentford",
+            "Brighton & Hove Albion",
+            "Chelsea",
+            "Coventry City",
+            "Crystal Palace",
+            "Everton",
+            "Fulham",
+            "Hull City",
+            "Ipswich Town",
+            "Leeds United",
+            "Liverpool",
+            "Manchester City",
+            "Manchester United",
+            "Newcastle United",
+            "Nottingham Forest",
+            "Sunderland",
+            "Tottenham Hotspur"
+          ],
+          "today_events": 3,
+          "season_year": 2026
+        },
+        "La_Liga": {
+          "slug": "esp.1",
+          "teams_status": 200,
+          "team_count": 20,
+          "teams": [
+            "Alavés",
+            "Athletic Club",
+            "Atlético Madrid",
+            "Barcelona",
+            "Celta Vigo",
+            "Deportivo",
+            "Elche",
+            "Espanyol",
+            "Getafe",
+            "Levante",
+            "Málaga",
+            "Osasuna",
+            "Racing Santander",
+            "Rayo Vallecano",
+            "Real Betis",
+            "Real Madrid",
+            "Real Sociedad",
+            "Sevilla",
+            "Valencia",
+            "Villarreal"
+          ],
+          "today_events": 4,
+          "season_year": 2026
+        },
+        "Bundesliga": {
+          "slug": "ger.1",
+          "teams_status": 200,
+          "team_count": 18,
+          "teams": [
+            "1. FC Union Berlin",
+            "Bayer Leverkusen",
+            "Bayern Munich",
+            "Borussia Dortmund",
+            "Borussia Mönchengladbach",
+            "Eintracht Frankfurt",
+            "FC Augsburg",
+            "FC Cologne",
+            "Hamburg SV",
+            "Mainz",
+            "RB Leipzig",
+            "SC Freiburg",
+            "SC Paderborn 07",
+            "SV Elversberg",
+            "Schalke 04",
+            "TSG Hoffenheim",
+            "VfB Stuttgart",
+            "Werder Bremen"
+          ],
+          "today_events": 5,
+          "season_year": 2026
+        },
+        "Serie_A": {
+          "slug": "ita.1",
+          "teams_status": 200,
+          "team_count": 20,
+          "teams": [
+            "AC Milan",
+            "AS Roma",
+            "Atalanta",
+            "Bologna",
+            "Cagliari",
+            "Como",
+            "Fiorentina",
+            "Frosinone",
+            "Genoa",
+            "Internazionale",
+            "Juventus",
+            "Lazio",
+            "Lecce",
+            "Monza",
+            "Napoli",
+            "Parma",
+            "Sassuolo",
+            "Torino",
+            "Udinese",
+            "Venezia"
+          ],
+          "today_events": 3,
+          "season_year": 2026
+        },
+        "Ligue_1": {
+          "slug": "fra.1",
+          "teams_status": 200,
+          "team_count": 18,
+          "teams": [
+            "AJ Auxerre",
+            "AS Monaco",
+            "Angers",
+            "Brest",
+            "Le Havre AC",
+            "Le Mans",
+            "Lens",
+            "Lille",
+            "Lorient",
+            "Lyon",
+            "Marseille",
+            "Nice",
+            "Paris FC",
+            "Paris Saint-Germain",
+            "Stade Rennais",
+            "Strasbourg",
+            "Toulouse",
+            "Troyes"
+          ],
+          "today_events": 5,
+          "season_year": 2026
+        }
+      },
+      "fields_observed": [
+        "article",
+        "boxscore",
+        "broadcasts",
+        "commentary",
+        "format",
+        "gameInfo",
+        "hasOdds",
+        "header",
+        "keyEvents",
+        "lastFiveGames",
+        "leaders",
+        "meta",
+        "news",
+        "odds",
+        "pickcenter",
+        "rosters",
+        "seasonseries",
+        "standings",
+        "videos",
+        "wallclockAvailable"
+      ],
+      "sample_files": [
+        "data/samples/espn_epl_2026_summary_sample.json"
+      ],
+      "rate_limit_notes": "Unauthenticated public JSON API; polite 0.5-1s spacing + local caching.",
+      "errors": [],
+      "extra": {
+        "sample_event_id": "401879233",
+        "has_xg": false,
+        "has_formations_and_lineups": true
+      }
+    },
+    "fotmob": {
+      "source": "FotMob (/api/data/*) (substitute candidate — see robots.txt caveat)",
+      "status": "ok",
+      "checked_at_utc": "2026-11-28T18:39:46.458207+00:00",
+      "summary": "5/5 leagues live for 2026/27 + 2023-26 with shots/xG/xA/playerStats/lineups/injuries/coaches (robots.txt Disallow: /api/* caveat).",
+      "leagues_2026_27": {
+        "EPL": {
+          "league_id": 47,
+          "status_code": 200,
+          "total_matches": 380,
+          "finished": 113,
+          "upcoming": 267,
+          "team_count": 20,
+          "teams": [
+            "AFC Bournemouth",
+            "Arsenal",
+            "Aston Villa",
+            "Brentford",
+            "Brighton & Hove Albion",
+            "Chelsea",
+            "Coventry City",
+            "Crystal Palace",
+            "Everton",
+            "Fulham",
+            "Hull City",
+            "Ipswich Town",
+            "Leeds United",
+            "Liverpool",
+            "Manchester City",
+            "Manchester United",
+            "Newcastle United",
+            "Nottingham Forest",
+            "Sunderland",
+            "Tottenham Hotspur"
+          ],
+          "available_seasons": [
+            "2026/2027",
+            "2025/2026",
+            "2024/2025",
+            "2023/2024",
+            "2022/2023",
+            "2021/2022"
+          ]
+        },
+        "La_Liga": {
+          "league_id": 87,
+          "status_code": 200,
+          "total_matches": 380,
+          "finished": 132,
+          "upcoming": 248,
+          "team_count": 20,
+          "teams": [
+            "Athletic Club",
+            "Atlético Madrid",
+            "Barcelona",
+            "Celta Vigo",
+            "Deportivo A Coruña",
+            "Deportivo Alavés",
+            "Elche",
+            "Espanyol",
+            "Getafe",
+            "Levante",
+            "Málaga",
+            "Osasuna",
+            "Racing Santander",
+            "Rayo Vallecano",
+            "Real Betis",
+            "Real Madrid",
+            "Real Sociedad",
+            "Sevilla",
+            "Valencia",
+            "Villarreal"
+          ],
+          "available_seasons": [
+            "2026/2027",
+            "2025/2026",
+            "2024/2025",
+            "2023/2024",
+            "2022/2023",
+            "2021/2022"
+          ]
+        },
+        "Bundesliga": {
+          "league_id": 54,
+          "status_code": 200,
+          "total_matches": 306,
+          "finished": 95,
+          "upcoming": 211,
+          "team_count": 18,
+          "teams": [
+            "1. FC Köln",
+            "Augsburg",
+            "Bayer Leverkusen",
+            "Bayern München",
+            "Borussia Dortmund",
+            "Borussia Mönchengladbach",
+            "Eintracht Frankfurt",
+            "Elversberg",
+            "Freiburg",
+            "Hamburger SV",
+            "Hoffenheim",
+            "Mainz 05",
+            "Paderborn",
+            "RB Leipzig",
+            "Schalke 04",
+            "Union Berlin",
+            "VfB Stuttgart",
+            "Werder Bremen"
+          ],
+          "available_seasons": [
+            "2026/2027",
+            "2025/2026",
+            "2024/2025",
+            "2023/2024",
+            "2022/2023",
+            "2021/2022"
+          ]
+        },
+        "Serie_A": {
+          "league_id": 55,
+          "status_code": 200,
+          "total_matches": 380,
+          "finished": 122,
+          "upcoming": 258,
+          "team_count": 20,
+          "teams": [
+            "Atalanta",
+            "Bologna",
+            "Cagliari",
+            "Como",
+            "Fiorentina",
+            "Frosinone",
+            "Genoa",
+            "Inter",
+            "Juventus",
+            "Lazio",
+            "Lecce",
+            "Milan",
+            "Monza",
+            "Napoli",
+            "Parma",
+            "Roma",
+            "Sassuolo",
+            "Torino",
+            "Udinese",
+            "Venezia"
+          ],
+          "available_seasons": [
+            "2026/2027",
+            "2025/2026",
+            "2024/2025",
+            "2023/2024",
+            "2022/2023",
+            "2021/2022"
+          ]
+        },
+        "Ligue_1": {
+          "league_id": 53,
+          "status_code": 200,
+          "total_matches": 306,
+          "finished": 101,
+          "upcoming": 205,
+          "team_count": 18,
+          "teams": [
+            "Angers",
+            "Auxerre",
+            "Brest",
+            "Le Havre",
+            "Le Mans",
+            "Lens",
+            "Lille",
+            "Lorient",
+            "Lyon",
+            "Marseille",
+            "Monaco",
+            "Nice",
+            "Paris FC",
+            "Paris Saint-Germain",
+            "Rennes",
+            "Strasbourg",
+            "Toulouse",
+            "Troyes"
+          ],
+          "available_seasons": [
+            "2026/2027",
+            "2025/2026",
+            "2024/2025",
+            "2023/2024",
+            "2022/2023",
+            "2021/2022"
+          ]
+        }
+      },
+      "fields_observed": [
+        "lineup (formation, starters, subs, coach, unavailable/injuries, marketValue)",
+        "matchFacts.infoBox (stadium, referee, attendance, round)",
+        "playerStats (minutes, goals, assists, xG, xA, chances created, shots, touches, defensive actions)",
+        "shotmap.shots (x, y, min, expectedGoals, expectedGoalsOnTarget, situation, shotType)",
+        "stats (xG, xG open play, xG set play, xG non-penalty, shots, possession, passes, big chances)"
+      ],
+      "sample_files": [
+        "data/samples/fotmob_match_details_sample.json"
+      ],
+      "rate_limit_notes": "No official public API; robots.txt lists Disallow: /api/* for User-agent: *. Requires explicit user sign-off on ToS before production ingestion.",
+      "errors": [],
+      "extra": {
+        "robots_txt_caveat": "https://www.fotmob.com/robots.txt specifies Disallow: /api/* for User-agent: *",
+        "sample_match_id": "5795532",
+        "sample_match_shots": 37,
+        "sample_match_players": 40,
+        "team_overview_coach_history_count": 21,
+        "team_sample_coach_history": [
+          {
+            "id": 78626,
+            "name": "David Moyes",
+            "season": "2013/2014",
+            "leagueId": 47,
+            "leagueName": "Premier League",
+            "win": 17,
+            "draw": 6,
+            "loss": 11,
+            "pointsPerGame": 1.68,
+            "winPercentage": 0.5
+          },
+          {
+            "id": 109077,
+            "name": "Louis van Gaal",
+            "season": "2014/2015",
+            "leagueId": 47,
+            "leagueName": "Premier League",
+            "win": 20,
+            "draw": 10,
+            "loss": 8,
+            "pointsPerGame": 1.84,
+            "winPercentage": 0.53
+          },
+          {
+            "id": 109077,
+            "name": "Louis van Gaal",
+            "season": "2015/2016",
+            "leagueId": 47,
+            "leagueName": "Premier League",
+            "win": 19,
+            "draw": 9,
+            "loss": 10,
+            "pointsPerGame": 1.74,
+            "winPercentage": 0.5
+          }
+        ]
+      }
+    }
+  },
+  "entity_name_comparison": {
+    "EPL": {
+      "sources_with_lists": {
+        "football_data_co_uk": 20,
+        "openfootball": 20,
+        "clubelo": 17,
+        "espn": 20,
+        "fotmob": 20
+      },
+      "exact_mismatches": {
+        "openfootball_vs_football_data_co_uk": {
+          "only_in_openfootball": [
+            "AFC Bournemouth",
+            "Arsenal FC",
+            "Aston Villa FC",
+            "Brentford FC",
+            "Brighton & Hove Albion FC",
+            "Chelsea FC",
+            "Coventry City FC",
+            "Crystal Palace FC",
+            "Everton FC",
+            "Fulham FC",
+            "Hull City AFC",
+            "Ipswich Town FC",
+            "Leeds United FC",
+            "Liverpool FC",
+            "Manchester City FC",
+            "Manchester United FC",
+            "Newcastle United FC",
+            "Nottingham Forest FC",
+            "Sunderland AFC",
+            "Tottenham Hotspur FC"
+          ],
+          "only_in_football_data_co_uk": [
+            "Arsenal",
+            "Aston Villa",
+            "Bournemouth",
+            "Brentford",
+            "Brighton",
+            "Chelsea",
+            "Coventry",
+            "Crystal Palace",
+            "Everton",
+            "Fulham",
+            "Hull",
+            "Ipswich",
+            "Leeds",
+            "Liverpool",
+            "Man City",
+            "Man United",
+            "Newcastle",
+            "Nott'm Forest",
+            "Sunderland",
+            "Tottenham"
+          ]
+        },
+        "openfootball_vs_clubelo": {
+          "only_in_openfootball": [
+            "AFC Bournemouth",
+            "Arsenal FC",
+            "Aston Villa FC",
+            "Brentford FC",
+            "Brighton & Hove Albion FC",
+            "Chelsea FC",
+            "Coventry City FC",
+            "Crystal Palace FC",
+            "Everton FC",
+            "Fulham FC",
+            "Hull City AFC",
+            "Ipswich Town FC",
+            "Leeds United FC",
+            "Liverpool FC",
+            "Manchester City FC",
+            "Manchester United FC",
+            "Newcastle United FC",
+            "Nottingham Forest FC",
+            "Sunderland AFC",
+            "Tottenham Hotspur FC"
+          ],
+          "only_in_clubelo": [
+            "Arsenal",
+            "Aston Villa",
+            "Bournemouth",
+            "Brentford",
+            "Brighton",
+            "Chelsea",
+            "Crystal Palace",
+            "Everton",
+            "Forest",
+            "Fulham",
+            "Leeds",
+            "Liverpool",
+            "Man City",
+            "Man United",
+            "Newcastle",
+            "Sunderland",
+            "Tottenham"
+          ]
+        },
+        "openfootball_vs_espn": {
+          "only_in_openfootball": [
+            "Arsenal FC",
+            "Aston Villa FC",
+            "Brentford FC",
+            "Brighton & Hove Albion FC",
+            "Chelsea FC",
+            "Coventry City FC",
+            "Crystal Palace FC",
+            "Everton FC",
+            "Fulham FC",
+            "Hull City AFC",
+            "Ipswich Town FC",
+            "Leeds United FC",
+            "Liverpool FC",
+            "Manchester City FC",
+            "Manchester United FC",
+            "Newcastle United FC",
+            "Nottingham Forest FC",
+            "Sunderland AFC",
+            "Tottenham Hotspur FC"
+          ],
+          "only_in_espn": [
+            "Arsenal",
+            "Aston Villa",
+            "Brentford",
+            "Brighton & Hove Albion",
+            "Chelsea",
+            "Coventry City",
+            "Crystal Palace",
+            "Everton",
+            "Fulham",
+            "Hull City",
+            "Ipswich Town",
+            "Leeds United",
+            "Liverpool",
+            "Manchester City",
+            "Manchester United",
+            "Newcastle United",
+            "Nottingham Forest",
+            "Sunderland",
+            "Tottenham Hotspur"
+          ]
+        },
+        "openfootball_vs_fotmob": {
+          "only_in_openfootball": [
+            "Arsenal FC",
+            "Aston Villa FC",
+            "Brentford FC",
+            "Brighton & Hove Albion FC",
+            "Chelsea FC",
+            "Coventry City FC",
+            "Crystal Palace FC",
+            "Everton FC",
+            "Fulham FC",
+            "Hull City AFC",
+            "Ipswich Town FC",
+            "Leeds United FC",
+            "Liverpool FC",
+            "Manchester City FC",
+            "Manchester United FC",
+            "Newcastle United FC",
+            "Nottingham Forest FC",
+            "Sunderland AFC",
+            "Tottenham Hotspur FC"
+          ],
+          "only_in_fotmob": [
+            "Arsenal",
+            "Aston Villa",
+            "Brentford",
+            "Brighton & Hove Albion",
+            "Chelsea",
+            "Coventry City",
+            "Crystal Palace",
+            "Everton",
+            "Fulham",
+            "Hull City",
+            "Ipswich Town",
+            "Leeds United",
+            "Liverpool",
+            "Manchester City",
+            "Manchester United",
+            "Newcastle United",
+            "Nottingham Forest",
+            "Sunderland",
+            "Tottenham Hotspur"
+          ]
+        }
+      }
+    },
+    "La_Liga": {
+      "sources_with_lists": {
+        "football_data_co_uk": 20,
+        "openfootball": 20,
+        "clubelo": 12,
+        "espn": 20,
+        "fotmob": 20
+      },
+      "exact_mismatches": {
+        "openfootball_vs_football_data_co_uk": {
+          "only_in_openfootball": [
+            "Athletic Club",
+            "CA Osasuna",
+            "Club Atlético de Madrid",
+            "Deportivo Alavés",
+            "Elche CF",
+            "FC Barcelona",
+            "Getafe CF",
+            "Levante UD",
+            "Málaga CF",
+            "RC Celta de Vigo",
+            "RC Deportivo La Coruña",
+            "RCD Espanyol de Barcelona",
+            "Rayo Vallecano de Madrid",
+            "Real Betis Balompié",
+            "Real Madrid CF",
+            "Real Racing Club de Santander",
+            "Real Sociedad de Fútbol",
+            "Sevilla FC",
+            "Valencia CF",
+            "Villarreal CF"
+          ],
+          "only_in_football_data_co_uk": [
+            "Alaves",
+            "Ath Bilbao",
+            "Ath Madrid",
+            "Barcelona",
+            "Betis",
+            "Celta",
+            "Elche",
+            "Espanol",
+            "Getafe",
+            "La Coruna",
+            "Levante",
+            "Malaga",
+            "Osasuna",
+            "Real Madrid",
+            "Santander",
+            "Sevilla",
+            "Sociedad",
+            "Valencia",
+            "Vallecano",
+            "Villarreal"
+          ]
+        },
+        "openfootball_vs_clubelo": {
+          "only_in_openfootball": [
+            "CA Osasuna",
+            "Club Atlético de Madrid",
+            "Deportivo Alavés",
+            "Elche CF",
+            "FC Barcelona",
+            "Getafe CF",
+            "Levante UD",
+            "Málaga CF",
+            "RC Celta de Vigo",
+            "RC Deportivo La Coruña",
+            "RCD Espanyol de Barcelona",
+            "Rayo Vallecano de Madrid",
+            "Real Betis Balompié",
+            "Real Madrid CF",
+            "Real Racing Club de Santander",
+            "Real Sociedad de Fútbol",
+            "Sevilla FC",
+            "Valencia CF",
+            "Villarreal CF"
+          ],
+          "only_in_clubelo": [
+            "Alaves",
+            "Atlético",
+            "Barcelona",
+            "Betis",
+            "Celta",
+            "Rayo Vallecano",
+            "Real Madrid",
+            "Real Sociedad",
+            "Sevilla",
+            "Valencia",
+            "Villarreal"
+          ]
+        },
+        "openfootball_vs_espn": {
+          "only_in_openfootball": [
+            "CA Osasuna",
+            "Club Atlético de Madrid",
+            "Deportivo Alavés",
+            "Elche CF",
+            "FC Barcelona",
+            "Getafe CF",
+            "Levante UD",
+            "Málaga CF",
+            "RC Celta de Vigo",
+            "RC Deportivo La Coruña",
+            "RCD Espanyol de Barcelona",
+            "Rayo Vallecano de Madrid",
+            "Real Betis Balompié",
+            "Real Madrid CF",
+            "Real Racing Club de Santander",
+            "Real Sociedad de Fútbol",
+            "Sevilla FC",
+            "Valencia CF",
+            "Villarreal CF"
+          ],
+          "only_in_espn": [
+            "Alavés",
+            "Atlético Madrid",
+            "Barcelona",
+            "Celta Vigo",
+            "Deportivo",
+            "Elche",
+            "Espanyol",
+            "Getafe",
+            "Levante",
+            "Málaga",
+            "Osasuna",
+            "Racing Santander",
+            "Rayo Vallecano",
+            "Real Betis",
+            "Real Madrid",
+            "Real Sociedad",
+            "Sevilla",
+            "Valencia",
+            "Villarreal"
+          ]
+        },
+        "openfootball_vs_fotmob": {
+          "only_in_openfootball": [
+            "CA Osasuna",
+            "Club Atlético de Madrid",
+            "Elche CF",
+            "FC Barcelona",
+            "Getafe CF",
+            "Levante UD",
+            "Málaga CF",
+            "RC Celta de Vigo",
+            "RC Deportivo La Coruña",
+            "RCD Espanyol de Barcelona",
+            "Rayo Vallecano de Madrid",
+            "Real Betis Balompié",
+            "Real Madrid CF",
+            "Real Racing Club de Santander",
+            "Real Sociedad de Fútbol",
+            "Sevilla FC",
+            "Valencia CF",
+            "Villarreal CF"
+          ],
+          "only_in_fotmob": [
+            "Atlético Madrid",
+            "Barcelona",
+            "Celta Vigo",
+            "Deportivo A Coruña",
+            "Elche",
+            "Espanyol",
+            "Getafe",
+            "Levante",
+            "Málaga",
+            "Osasuna",
+            "Racing Santander",
+            "Rayo Vallecano",
+            "Real Betis",
+            "Real Madrid",
+            "Real Sociedad",
+            "Sevilla",
+            "Valencia",
+            "Villarreal"
+          ]
+        }
+      }
+    },
+    "Bundesliga": {
+      "sources_with_lists": {
+        "football_data_co_uk": 18,
+        "openfootball": 18,
+        "clubelo": 9,
+        "espn": 18,
+        "fotmob": 18
+      },
+      "exact_mismatches": {
+        "openfootball_vs_football_data_co_uk": {
+          "only_in_openfootball": [
+            "1. FC Köln",
+            "1. FC Union Berlin",
+            "1. FSV Mainz 05",
+            "Bayer 04 Leverkusen",
+            "Borussia Dortmund",
+            "Borussia Mönchengladbach",
+            "Eintracht Frankfurt",
+            "FC Augsburg",
+            "FC Bayern München",
+            "FC Schalke 04",
+            "Hamburger SV",
+            "SC Freiburg",
+            "SC Paderborn 07",
+            "SV 07 Elversberg",
+            "SV Werder Bremen",
+            "TSG 1899 Hoffenheim",
+            "VfB Stuttgart"
+          ],
+          "only_in_football_data_co_uk": [
+            "Augsburg",
+            "Bayern Munich",
+            "Dortmund",
+            "Ein Frankfurt",
+            "Elversberg",
+            "FC Koln",
+            "Freiburg",
+            "Hamburg",
+            "Hoffenheim",
+            "Leverkusen",
+            "M'gladbach",
+            "Mainz",
+            "Paderborn",
+            "Schalke 04",
+            "Stuttgart",
+            "Union Berlin",
+            "Werder Bremen"
+          ]
+        },
+        "openfootball_vs_clubelo": {
+          "only_in_openfootball": [
+            "1. FC Köln",
+            "1. FC Union Berlin",
+            "1. FSV Mainz 05",
+            "Bayer 04 Leverkusen",
+            "Borussia Dortmund",
+            "Borussia Mönchengladbach",
+            "Eintracht Frankfurt",
+            "FC Augsburg",
+            "FC Bayern München",
+            "FC Schalke 04",
+            "Hamburger SV",
+            "SC Freiburg",
+            "SC Paderborn 07",
+            "SV 07 Elversberg",
+            "SV Werder Bremen",
+            "TSG 1899 Hoffenheim",
+            "VfB Stuttgart"
+          ],
+          "only_in_clubelo": [
+            "Bayern München",
+            "Dortmund",
+            "Frankfurt",
+            "Freiburg",
+            "Hoffenheim",
+            "Leverkusen",
+            "Stuttgart",
+            "Werder"
+          ]
+        },
+        "openfootball_vs_espn": {
+          "only_in_openfootball": [
+            "1. FC Köln",
+            "1. FSV Mainz 05",
+            "Bayer 04 Leverkusen",
+            "FC Bayern München",
+            "FC Schalke 04",
+            "Hamburger SV",
+            "SV 07 Elversberg",
+            "SV Werder Bremen",
+            "TSG 1899 Hoffenheim"
+          ],
+          "only_in_espn": [
+            "Bayer Leverkusen",
+            "Bayern Munich",
+            "FC Cologne",
+            "Hamburg SV",
+            "Mainz",
+            "SV Elversberg",
+            "Schalke 04",
+            "TSG Hoffenheim",
+            "Werder Bremen"
+          ]
+        },
+        "openfootball_vs_fotmob": {
+          "only_in_openfootball": [
+            "1. FC Union Berlin",
+            "1. FSV Mainz 05",
+            "Bayer 04 Leverkusen",
+            "FC Augsburg",
+            "FC Bayern München",
+            "FC Schalke 04",
+            "SC Freiburg",
+            "SC Paderborn 07",
+            "SV 07 Elversberg",
+            "SV Werder Bremen",
+            "TSG 1899 Hoffenheim"
+          ],
+          "only_in_fotmob": [
+            "Augsburg",
+            "Bayer Leverkusen",
+            "Bayern München",
+            "Elversberg",
+            "Freiburg",
+            "Hoffenheim",
+            "Mainz 05",
+            "Paderborn",
+            "Schalke 04",
+            "Union Berlin",
+            "Werder Bremen"
+          ]
+        }
+      }
+    },
+    "Serie_A": {
+      "sources_with_lists": {
+        "football_data_co_uk": 20,
+        "openfootball": 20,
+        "clubelo": 9,
+        "espn": 20,
+        "fotmob": 20
+      },
+      "exact_mismatches": {
+        "openfootball_vs_football_data_co_uk": {
+          "only_in_openfootball": [
+            "AC Milan",
+            "AC Monza",
+            "ACF Fiorentina",
+            "AS Roma",
+            "Atalanta BC",
+            "Bologna FC 1909",
+            "Cagliari Calcio",
+            "Como 1907",
+            "FC Internazionale Milano",
+            "Frosinone Calcio",
+            "Genoa CFC",
+            "Juventus FC",
+            "Parma Calcio 1913",
+            "SS Lazio",
+            "SSC Napoli",
+            "Torino FC",
+            "US Lecce",
+            "US Sassuolo Calcio",
+            "Udinese Calcio",
+            "Venezia FC"
+          ],
+          "only_in_football_data_co_uk": [
+            "Atalanta",
+            "Bologna",
+            "Cagliari",
+            "Como",
+            "Fiorentina",
+            "Frosinone",
+            "Genoa",
+            "Inter",
+            "Juventus",
+            "Lazio",
+            "Lecce",
+            "Milan",
+            "Monza",
+            "Napoli",
+            "Parma",
+            "Roma",
+            "Sassuolo",
+            "Torino",
+            "Udinese",
+            "Venezia"
+          ]
+        },
+        "openfootball_vs_clubelo": {
+          "only_in_openfootball": [
+            "AC Milan",
+            "AC Monza",
+            "ACF Fiorentina",
+            "AS Roma",
+            "Atalanta BC",
+            "Bologna FC 1909",
+            "Cagliari Calcio",
+            "Como 1907",
+            "FC Internazionale Milano",
+            "Frosinone Calcio",
+            "Genoa CFC",
+            "Juventus FC",
+            "Parma Calcio 1913",
+            "SS Lazio",
+            "SSC Napoli",
+            "Torino FC",
+            "US Lecce",
+            "US Sassuolo Calcio",
+            "Udinese Calcio",
+            "Venezia FC"
+          ],
+          "only_in_clubelo": [
+            "Atalanta",
+            "Bologna",
+            "Como",
+            "Internazionale",
+            "Juventus",
+            "Lazio",
+            "Milan",
+            "Napoli",
+            "Roma"
+          ]
+        },
+        "openfootball_vs_espn": {
+          "only_in_openfootball": [
+            "AC Monza",
+            "ACF Fiorentina",
+            "Atalanta BC",
+            "Bologna FC 1909",
+            "Cagliari Calcio",
+            "Como 1907",
+            "FC Internazionale Milano",
+            "Frosinone Calcio",
+            "Genoa CFC",
+            "Juventus FC",
+            "Parma Calcio 1913",
+            "SS Lazio",
+            "SSC Napoli",
+            "Torino FC",
+            "US Lecce",
+            "US Sassuolo Calcio",
+            "Udinese Calcio",
+            "Venezia FC"
+          ],
+          "only_in_espn": [
+            "Atalanta",
+            "Bologna",
+            "Cagliari",
+            "Como",
+            "Fiorentina",
+            "Frosinone",
+            "Genoa",
+            "Internazionale",
+            "Juventus",
+            "Lazio",
+            "Lecce",
+            "Monza",
+            "Napoli",
+            "Parma",
+            "Sassuolo",
+            "Torino",
+            "Udinese",
+            "Venezia"
+          ]
+        },
+        "openfootball_vs_fotmob": {
+          "only_in_openfootball": [
+            "AC Milan",
+            "AC Monza",
+            "ACF Fiorentina",
+            "AS Roma",
+            "Atalanta BC",
+            "Bologna FC 1909",
+            "Cagliari Calcio",
+            "Como 1907",
+            "FC Internazionale Milano",
+            "Frosinone Calcio",
+            "Genoa CFC",
+            "Juventus FC",
+            "Parma Calcio 1913",
+            "SS Lazio",
+            "SSC Napoli",
+            "Torino FC",
+            "US Lecce",
+            "US Sassuolo Calcio",
+            "Udinese Calcio",
+            "Venezia FC"
+          ],
+          "only_in_fotmob": [
+            "Atalanta",
+            "Bologna",
+            "Cagliari",
+            "Como",
+            "Fiorentina",
+            "Frosinone",
+            "Genoa",
+            "Inter",
+            "Juventus",
+            "Lazio",
+            "Lecce",
+            "Milan",
+            "Monza",
+            "Napoli",
+            "Parma",
+            "Roma",
+            "Sassuolo",
+            "Torino",
+            "Udinese",
+            "Venezia"
+          ]
+        }
+      }
+    },
+    "Ligue_1": {
+      "sources_with_lists": {
+        "football_data_co_uk": 18,
+        "openfootball": 18,
+        "clubelo": 8,
+        "espn": 18,
+        "fotmob": 18
+      },
+      "exact_mismatches": {
+        "openfootball_vs_football_data_co_uk": {
+          "only_in_openfootball": [
+            "AJ Auxerre",
+            "AS Monaco FC",
+            "Angers SCO",
+            "ES Troyes AC",
+            "FC Lorient",
+            "Le Havre AC",
+            "Le Mans FC",
+            "Lille OSC",
+            "OGC Nice",
+            "Olympique Lyonnais",
+            "Olympique de Marseille",
+            "Paris Saint-Germain FC",
+            "RC Strasbourg Alsace",
+            "Racing Club de Lens",
+            "Stade Brestois 29",
+            "Stade Rennais FC 1901",
+            "Toulouse FC"
+          ],
+          "only_in_football_data_co_uk": [
+            "Angers",
+            "Auxerre",
+            "Brest",
+            "Le Havre",
+            "Le Mans",
+            "Lens",
+            "Lille",
+            "Lorient",
+            "Lyon",
+            "Marseille",
+            "Monaco",
+            "Nice",
+            "Paris SG",
+            "Rennes",
+            "Strasbourg",
+            "Toulouse",
+            "Troyes"
+          ]
+        },
+        "openfootball_vs_clubelo": {
+          "only_in_openfootball": [
+            "AJ Auxerre",
+            "AS Monaco FC",
+            "Angers SCO",
+            "ES Troyes AC",
+            "FC Lorient",
+            "Le Havre AC",
+            "Le Mans FC",
+            "Lille OSC",
+            "OGC Nice",
+            "Olympique Lyonnais",
+            "Olympique de Marseille",
+            "Paris Saint-Germain FC",
+            "RC Strasbourg Alsace",
+            "Racing Club de Lens",
+            "Stade Brestois 29",
+            "Stade Rennais FC 1901",
+            "Toulouse FC"
+          ],
+          "only_in_clubelo": [
+            "Lens",
+            "Lille",
+            "Lyon",
+            "Marseille",
+            "Monaco",
+            "Paris SG",
+            "Rennes"
+          ]
+        },
+        "openfootball_vs_espn": {
+          "only_in_openfootball": [
+            "AS Monaco FC",
+            "Angers SCO",
+            "ES Troyes AC",
+            "FC Lorient",
+            "Le Mans FC",
+            "Lille OSC",
+            "OGC Nice",
+            "Olympique Lyonnais",
+            "Olympique de Marseille",
+            "Paris Saint-Germain FC",
+            "RC Strasbourg Alsace",
+            "Racing Club de Lens",
+            "Stade Brestois 29",
+            "Stade Rennais FC 1901",
+            "Toulouse FC"
+          ],
+          "only_in_espn": [
+            "AS Monaco",
+            "Angers",
+            "Brest",
+            "Le Mans",
+            "Lens",
+            "Lille",
+            "Lorient",
+            "Lyon",
+            "Marseille",
+            "Nice",
+            "Paris Saint-Germain",
+            "Stade Rennais",
+            "Strasbourg",
+            "Toulouse",
+            "Troyes"
+          ]
+        },
+        "openfootball_vs_fotmob": {
+          "only_in_openfootball": [
+            "AJ Auxerre",
+            "AS Monaco FC",
+            "Angers SCO",
+            "ES Troyes AC",
+            "FC Lorient",
+            "Le Havre AC",
+            "Le Mans FC",
+            "Lille OSC",
+            "OGC Nice",
+            "Olympique Lyonnais",
+            "Olympique de Marseille",
+            "Paris Saint-Germain FC",
+            "RC Strasbourg Alsace",
+            "Racing Club de Lens",
+            "Stade Brestois 29",
+            "Stade Rennais FC 1901",
+            "Toulouse FC"
+          ],
+          "only_in_fotmob": [
+            "Angers",
+            "Auxerre",
+            "Brest",
+            "Le Havre",
+            "Le Mans",
+            "Lens",
+            "Lille",
+            "Lorient",
+            "Lyon",
+            "Marseille",
+            "Monaco",
+            "Nice",
+            "Paris Saint-Germain",
+            "Rennes",
+            "Strasbourg",
+            "Toulouse",
+            "Troyes"
+          ]
+        }
+      }
+    }
+  }
+}

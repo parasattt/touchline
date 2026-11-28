@@ -1,0 +1,72 @@
+{
+  "repo_pushed_at": "2026-09-05T09:07:49Z",
+  "repo_license": "CC0-1.0",
+  "recent_releases": [],
+  "readme_r2_urls": [
+    "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/players.csv.gz",
+    "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.duckdb",
+    "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.zip"
+  ],
+  "readme_mentions_duckdb": true,
+  "readme_mentions_kaggle": true,
+  "clubs_url": "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/clubs.csv.gz",
+  "total_clubs": 796,
+  "games_csv_gz_head": {
+    "status": 200,
+    "content_length": "4995595",
+    "last_modified": "Sat, 05 Sep 2026 09:12:20 GMT"
+  },
+  "head_competitions.csv.gz": {
+    "status": 200,
+    "content_length": "2242",
+    "last_modified": "Sat, 05 Sep 2026 09:12:02 GMT"
+  },
+  "head_players.csv.gz": {
+    "status": 200,
+    "content_length": "4389958",
+    "last_modified": "Sat, 05 Sep 2026 09:12:22 GMT"
+  },
+  "head_game_lineups.csv.gz": {
+    "status": 200,
+    "content_length": "125814089",
+    "last_modified": "Sat, 05 Sep 2026 09:12:19 GMT"
+  },
+  "head_player_valuations.csv.gz": {
+    "status": 200,
+    "content_length": "7197935",
+    "last_modified": "Sat, 05 Sep 2026 09:12:22 GMT"
+  },
+  "games_fields": [
+    "game_id",
+    "competition_id",
+    "season",
+    "round",
+    "date",
+    "home_club_id",
+    "away_club_id",
+    "home_club_goals",
+    "away_club_goals",
+    "home_club_position",
+    "away_club_position",
+    "home_club_manager_name",
+    "away_club_manager_name",
+    "stadium",
+    "attendance",
+    "referee",
+    "url",
+    "home_club_formation",
+    "away_club_formation",
+    "home_club_name",
+    "away_club_name",
+    "aggregate",
+    "competition_type"
+  ],
+  "games_max_date_by_comp": {
+    "L1": "2026-05-16",
+    "FR1": "2026-05-17",
+    "GB1": "2026-05-24",
+    "ES1": "2026-05-24",
+    "IT1": "2026-05-24"
+  },
+  "games_2026_count_by_comp": {}
+}

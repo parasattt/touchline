@@ -1,0 +1,111 @@
+{
+  "checked_at_utc": "2026-11-28T18:41:26.338802+00:00",
+  "api_csv_status": "unreachable_timeout",
+  "api_errors": [
+    "http://api.clubelo.com/2026-11-28: ConnectTimeout",
+    "https://api.clubelo.com/2026-11-28: ConnectTimeout"
+  ],
+  "web_ranking_parsed_total": 100,
+  "web_ranking_top3_by_league": {
+    "EPL": [
+      {
+        "name": "Arsenal",
+        "tlc": "ARS",
+        "elo": 2041.13,
+        "colour": "#CE1042"
+      },
+      {
+        "name": "Man City",
+        "tlc": "MCI",
+        "elo": 1994.95,
+        "colour": "#00b7db"
+      },
+      {
+        "name": "Liverpool",
+        "tlc": "LIV",
+        "elo": 1950.46,
+        "colour": "#d00027"
+      }
+    ],
+    "La_Liga": [
+      {
+        "name": "Barcelona",
+        "tlc": "BAR",
+        "elo": 2035.92,
+        "colour": "#A4234B"
+      },
+      {
+        "name": "Real Madrid",
+        "tlc": "RMA",
+        "elo": 2005.76,
+        "colour": "#FFFFFF"
+      },
+      {
+        "name": "Atlético",
+        "tlc": "ATM",
+        "elo": 1916.65,
+        "colour": "#2c06ff"
+      }
+    ],
+    "Bundesliga": [
+      {
+        "name": "Bayern München",
+        "tlc": "BMU",
+        "elo": 2027.51,
+        "colour": "#ed1248"
+      },
+      {
+        "name": "Dortmund",
+        "tlc": "DOR",
+        "elo": 1908.31,
+        "colour": "#ffe600"
+      },
+      {
+        "name": "Leverkusen",
+        "tlc": "LEV",
+        "elo": 1870.83,
+        "colour": "#e2001a"
+      }
+    ],
+    "Serie_A": [
+      {
+        "name": "Internazionale",
+        "tlc": "INT",
+        "elo": 1951.31,
+        "colour": "#0055A0"
+      },
+      {
+        "name": "Roma",
+        "tlc": "ROM",
+        "elo": 1874.6,
+        "colour": "#F1AD18"
+      },
+      {
+        "name": "Como",
+        "tlc": "COM",
+        "elo": 1844.28,
+        "colour": "#FFF"
+      }
+    ],
+    "Ligue_1": [
+      {
+        "name": "Paris SG",
+        "tlc": "PSG",
+        "elo": 1986.55,
+        "colour": "#ED1C24"
+      },
+      {
+        "name": "Monaco",
+        "tlc": "MON",
+        "elo": 1788.81,
+        "colour": "#D6A50A"
+      },
+      {
+        "name": "Lyon",
+        "tlc": "LYO",
+        "elo": 1782.75,
+        "colour": "#F4C400"
+      }
+    ]
+  }
+}

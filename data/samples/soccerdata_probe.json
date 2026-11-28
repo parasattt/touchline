@@ -1,0 +1,22 @@
+{
+  "version": "2026.43.0",
+  "available_classes": [
+    "Understat",
+    "MatchHistory",
+    "ClubElo",
+    "ESPN",
+    "FBref"
+  ],
+  "skipped_upstream_down": [
+    "ClubElo (api.clubelo.com timed out in prior run)",
+    "Understat (understat.com maintenance page)"
+  ],
+  "espn_2627_rows": 380,
+  "espn_columns": [
+    "date",
+    "home_team",
+    "away_team",
+    "game_id",
+    "league_id"
+  ]
+}
