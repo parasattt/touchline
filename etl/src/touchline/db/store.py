@@ -793,6 +793,48 @@ class TouchlineStore:
                 out[lang] = dict(r)
         return out
 
+    def upsert_evaluation(
+        self,
+        *,
+        evaluation_id: str,
+        prediction_id: str,
+        match_id: str,
+        outcome_hit: bool,
+        exact_score_hit: bool,
+        brier_score: float,
+        rps: float,
+        log_loss: float,
+        evaluated_at: str,
+    ) -> None:
+        """Persist a post-match evaluation record idempotently."""
+        self._conn.execute(
+            """
+            INSERT INTO evaluations (
+                evaluation_id, prediction_id, match_id, outcome_hit,
+                exact_score_hit, brier_score, rps, log_loss, evaluated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(prediction_id) DO UPDATE SET
+                outcome_hit = excluded.outcome_hit,
+                exact_score_hit = excluded.exact_score_hit,
+                brier_score = excluded.brier_score,
+                rps = excluded.rps,
+                log_loss = excluded.log_loss,
+                evaluated_at = excluded.evaluated_at
+            """,
+            (
+                evaluation_id,
+                prediction_id,
+                match_id,
+                1 if outcome_hit else 0,
+                1 if exact_score_hit else 0,
+                float(brier_score),
+                float(rps),
+                float(log_loss),
+                evaluated_at,
+            ),
+        )
+        self._conn.commit()
+
     def get_table_counts(self) -> dict[str, int]:
         tables = [
             "competitions",
@@ -810,6 +852,8 @@ class TouchlineStore:
             "coaches",
             "injuries",
             "match_odds_offline",
+            "predictions",
+            "evaluations",
         ]
         counts: dict[str, int] = {}
         for t in tables:

@@ -215,9 +215,16 @@ def generate_localized_prediction(
         "retry_count": retry_count,
         "output": validated.model_dump(),
         "baseline_snapshot": {
+            "model_name": pack.baseline.get("model_name"),
             "expected_goals": pack.baseline["expected_goals"],
             "top_scorelines": pack.baseline["top_scorelines"],
             "confidence": pack.baseline["confidence"],
+            "lineup_status": pack.lineup_status,
+            "lineups": {
+                "home": pack.home_lineup.to_contract_dict() if pack.home_lineup else None,
+                "away": pack.away_lineup.to_contract_dict() if pack.away_lineup else None,
+            },
+            "data_gaps": list(pack.data_gaps),
         },
     }
     store.upsert_prediction(
