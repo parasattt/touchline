@@ -1,0 +1,57 @@
+name: ETL CI
+
+on:
+  pull_request:
+    paths:
+      - "etl/**"
+      - "contracts/**"
+      - "data/samples/**"
+      - ".github/workflows/etl-ci.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "etl/**"
+      - "contracts/**"
+      - "data/samples/**"
+      - ".github/workflows/etl-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: etl-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  etl-checks:
+    name: ruff, mypy, pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "etl/pyproject.toml"
+
+      - name: Set up Python 3.12 and install ETL dev dependencies
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e "./etl[dev]"
+
+      - name: Check formatting (ruff format)
+        run: .venv/bin/ruff format --config etl/pyproject.toml --check etl
+
+      - name: Lint Python (ruff check)
+        run: .venv/bin/ruff check --config etl/pyproject.toml etl
+
+      - name: Static type check (mypy --strict)
+        run: .venv/bin/mypy --config-file etl/pyproject.toml etl
+
+      - name: Run unit and contract tests (pytest)
+        run: PYTHONPATH=etl/src:. .venv/bin/pytest -v etl/tests
