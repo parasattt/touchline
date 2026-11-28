@@ -18,6 +18,12 @@ from touchline.config import (
     TOP5_COMPETITIONS,
 )
 from touchline.db.store import TouchlineStore
+from touchline.models.evaluate import (
+    build_accuracy_payload,
+    build_exported_predictions_map,
+    build_prediction_vs_actual_map,
+    evaluate_finished_predictions,
+)
 
 logger = logging.getLogger(__name__)
 DEFAULT_EXPORTS_DIR = DATA_DIR / "exports"
@@ -236,6 +242,11 @@ def export_static_site(
                 "aliases": aliases_by_club.get(cid, [str(cr["tla"])]),
             }
 
+    # 1b. Score any finished matches that have cached predictions, then load predictions/evaluations
+    evaluate_finished_predictions(store, evaluated_at=now_utc)
+    predictions_by_db_match, model_version, prompt_version = build_exported_predictions_map(store)
+    pva_by_db_match = build_prediction_vs_actual_map(store)
+
     # 2. Export meta.json
     latest_fdcu = store.conn.execute(
         """
@@ -286,8 +297,8 @@ def export_static_site(
                 "data_as_of": now_utc,
             },
         },
-        "model_version": None,
-        "prompt_version": None,
+        "model_version": model_version,
+        "prompt_version": prompt_version,
     }
     _write_json(exports_dir / "meta.json", meta_payload)
     written["meta"] = 1
@@ -436,13 +447,29 @@ def export_static_site(
                 ),
             )[:3]
 
+            db_id_by_export_id: dict[str, str] = {
+                str(meta["fixture"]["id"]): db_mid for db_mid, meta in current_match_meta.items()
+            }
+            next_entries: list[dict[str, Any]] = []
+            for f in upcoming:
+                db_mid = db_id_by_export_id.get(str(f["id"]))
+                pred_obj = predictions_by_db_match.get(db_mid) if db_mid else None
+                preview: dict[str, Any] | None = None
+                if pred_obj is not None:
+                    preview = {
+                        "predicted_score": pred_obj["predicted_score"],
+                        "probabilities": pred_obj["probabilities"],
+                        "confidence": pred_obj["confidence"],
+                    }
+                next_entries.append({"fixture": f, "prediction_preview": preview})
+
             club_payload = {
                 "schema_version": 1,
                 "profile": club_profile_by_id[cid],
                 "season": contract_cur_season,
                 "standing": standings.get(cid),
                 "last_5_form": last_5,
-                "next_fixtures": [{"fixture": f, "prediction_preview": None} for f in upcoming],
+                "next_fixtures": next_entries,
                 "recent_results": finished,
             }
             _write_json(exports_dir / "club" / f"{cid}.json", club_payload)
@@ -557,6 +584,14 @@ def export_static_site(
             {"player": p, "team": "away"} for p in suspensions_by_club.get(a_id, [])
         ]
 
+        pred_block = predictions_by_db_match.get(db_match_id)
+        pva_block: dict[str, Any] | None = None
+        if fixture["status"] == "finished" and pred_block is not None:
+            pva_block = pva_by_db_match.get(db_match_id)
+            if pva_block is None:
+                # Contract invariant: finished match with prediction requires evaluation
+                pred_block = None
+
         match_payload = {
             "schema_version": 1,
             **fixture,
@@ -568,23 +603,14 @@ def export_static_site(
                 "injuries": {"availability": "estimated", "values": inj_vals},
                 "suspensions": {"availability": "estimated", "values": susp_vals},
             },
-            "prediction": None,
-            "prediction_vs_actual": None,
+            "prediction": pred_block,
+            "prediction_vs_actual": pva_block,
         }
         _write_json(exports_dir / "match" / f"{fixture['id']}.json", match_payload)
         written["matches"] += 1
 
-    # 8. Export accuracy.json (empty valid v1 ledger until Phase 3 evaluations exist)
-    accuracy_payload = {
-        "schema_version": 1,
-        "generated_at": now_utc,
-        "evaluated_count": 0,
-        "outcome_hit_rate": None,
-        "exact_score_hits": 0,
-        "rps": None,
-        "brier": None,
-        "evaluated_predictions": [],
-    }
+    # 8. Export accuracy.json from evaluations table
+    accuracy_payload = build_accuracy_payload(store, generated_at=now_utc)
     _write_json(exports_dir / "accuracy.json", accuracy_payload)
     written["accuracy"] = 1
 
