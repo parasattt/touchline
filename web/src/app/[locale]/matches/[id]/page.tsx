@@ -1,0 +1,227 @@
+import { hasLocale } from "next-intl";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { ClubBadge } from "@/components/club-badge";
+import { LocalKickoff } from "@/components/local-kickoff";
+import { MatchLineups } from "@/components/match/lineup";
+import { MatchMetrics } from "@/components/match/metrics";
+import { MatchTimeline } from "@/components/match/timeline";
+import { Link } from "@/i18n/navigation";
+import { routing } from "@/i18n/routing";
+import { isMatchId } from "@/lib/data/paths";
+import { createExportStore, readAvailableExport } from "@/lib/data/server";
+
+export default async function MatchPage({
+  params,
+}: {
+  params: Promise<{ locale: string; id: string }>;
+}) {
+  const { locale, id } = await params;
+  if (!hasLocale(routing.locales, locale) || !isMatchId(id)) notFound();
+  setRequestLocale(locale);
+
+  const store = createExportStore();
+  const match = readAvailableExport(() => store.match(id));
+  if (!match) notFound();
+  const meta = readAvailableExport(() => store.root("meta"));
+  const [t, f, league] = await Promise.all([
+    getTranslations({ locale, namespace: "Match" }),
+    getTranslations({ locale, namespace: "Fixture" }),
+    getTranslations({ locale, namespace: "Leagues" }),
+  ]);
+  const prediction = match.prediction;
+  const score = match.result ?? prediction?.predicted_score;
+  const percentages = new Intl.NumberFormat(locale, { style: "percent" });
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
+  const outcome = prediction
+    ? [
+        {
+          key: "home",
+          name: t("homeWin", { club: match.home.short_name }),
+          value: prediction.probabilities.home_win,
+        },
+        { key: "draw", name: t("draw"), value: prediction.probabilities.draw },
+        {
+          key: "away",
+          name: t("awayWin", { club: match.away.short_name }),
+          value: prediction.probabilities.away_win,
+        },
+      ]
+    : [];
+  const comparison = match.prediction_vs_actual;
+  const why = prediction?.why[locale];
+
+  return (
+    <article className="editorial-page">
+      <header className="score-panel match-hero">
+        <p className="match-hero-context">
+          <Link
+            href={`/leagues/${match.competition_id}`}
+            className="text-primary hover:underline"
+          >
+            {league(match.competition_id)}
+          </Link>
+          <span>{f("week", { week: match.matchweek })}</span>
+          <span>{t(match.status)}</span>
+        </p>
+        <h1 className="sr-only">
+          {t("title", { home: match.home.name, away: match.away.name })}
+        </h1>
+        <div className="match-hero-teams">
+          <Link className="match-team" href={`/clubs/${match.home.slug}`}>
+            <ClubBadge club={match.home} decorative />
+            <span>{match.home.name}</span>
+          </Link>
+          <div className="match-score">
+            <span>
+              {score
+                ? `${number.format(score.home)}–${number.format(score.away)}`
+                : "–"}
+            </span>
+            <small>
+              {match.result
+                ? t("finalScore")
+                : prediction
+                  ? t("predictedScore")
+                  : f("unavailable")}
+            </small>
+          </div>
+          <Link className="match-team" href={`/clubs/${match.away.slug}`}>
+            <ClubBadge club={match.away} decorative />
+            <span>{match.away.name}</span>
+          </Link>
+        </div>
+        <div className="match-hero-context">
+          {match.kickoff_utc ? (
+            <LocalKickoff value={match.kickoff_utc} locale={locale} />
+          ) : (
+            <span>
+              {f("kickoff")} · {f("unavailable")}
+            </span>
+          )}
+          <span>{match.venue ?? `${f("venue")} · ${f("unavailable")}`}</span>
+          {prediction && (
+            <span className="match-chip">
+              {t("confidence", {
+                value: percentages.format(prediction.confidence),
+              })}
+            </span>
+          )}
+        </div>
+        <dl className="match-freshness">
+          <div>
+            <dt>{t("snapshot")}</dt>
+            <dd>
+              {meta ? (
+                <LocalKickoff value={meta.generated_at} locale={locale} />
+              ) : (
+                f("unavailable")
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("predictionTimestamp")}</dt>
+            <dd>
+              {prediction ? (
+                <LocalKickoff value={prediction.generated_at} locale={locale} />
+              ) : (
+                f("unavailable")
+              )}
+            </dd>
+          </div>
+        </dl>
+      </header>
+
+      <section className="detail-section" aria-labelledby="match-probabilities">
+        <h2 id="match-probabilities">{t("probabilities")}</h2>
+        {outcome.length > 0 ? (
+          <div className="score-panel">
+            <div className="match-probability-bar" aria-hidden="true">
+              {outcome.map(({ key, value }) => (
+                <span
+                  key={key}
+                  data-outcome={key}
+                  style={{ flexGrow: value }}
+                />
+              ))}
+            </div>
+            <dl className="match-outcomes">
+              {outcome.map(({ key, name, value }) => (
+                <div key={key}>
+                  <dt>{name}</dt>
+                  <dd>{percentages.format(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ) : (
+          <p className="empty-detail">{f("unavailable")}</p>
+        )}
+      </section>
+
+      {match.status === "finished" && (
+        <section className="detail-section" aria-labelledby="match-comparison">
+          <h2 id="match-comparison">{t("comparison")}</h2>
+          <dl className="score-panel match-outcomes">
+            <div>
+              <dt>{t("finalScore")}</dt>
+              <dd>
+                {number.format(match.result.home)}–
+                {number.format(match.result.away)}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("predictedScore")}</dt>
+              <dd>
+                {prediction
+                  ? `${number.format(prediction.predicted_score.home)}–${number.format(prediction.predicted_score.away)}`
+                  : f("unavailable")}
+              </dd>
+            </div>
+            {comparison && (
+              <>
+                <div>
+                  <dt>{t("outcome")}</dt>
+                  <dd>{t(comparison.outcome_hit ? "hit" : "miss")}</dd>
+                </div>
+                <div>
+                  <dt>{t("exactScore")}</dt>
+                  <dd>{t(comparison.exact_score_hit ? "hit" : "miss")}</dd>
+                </div>
+                <div>
+                  <dt>RPS</dt>
+                  <dd>{number.format(comparison.rps)}</dd>
+                </div>
+                <div>
+                  <dt>Brier</dt>
+                  <dd>{number.format(comparison.brier)}</dd>
+                </div>
+              </>
+            )}
+          </dl>
+        </section>
+      )}
+
+      <section className="detail-section" aria-labelledby="match-why">
+        <h2 id="match-why">{t("why")}</h2>
+        <div className="score-panel">
+          <p className={why ? "match-why" : "empty-detail"}>
+            {why ?? f("unavailable")}
+          </p>
+          {prediction?.key_factors.length ? (
+            <ul className="mt-4 flex flex-wrap gap-2">
+              {prediction.key_factors.map(({ id: factor, label }) => (
+                <li key={factor} className="match-chip">
+                  {label[locale]}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      </section>
+      <MatchLineups match={match} locale={locale} />
+      <MatchTimeline match={match} locale={locale} />
+      <MatchMetrics match={match} locale={locale} />
+    </article>
+  );
+}
