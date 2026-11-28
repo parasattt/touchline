@@ -26,6 +26,10 @@ TOUCHLINE_DATA_DIR=tests/fixtures/exports npm run dev
 
 Playwright starts its own development server using these exports. Keep the `.sample-data` marker if you copy the fixture directory. Production builds and servers reject marked data directories.
 
+## Web CI
+
+Web CI runs lint, type checking, Vitest, and Playwright on pull requests that affect the frontend, contracts, or build inputs. It verifies that the production build rejects the development fixtures. It then builds with exports generated in the runner from the checked-in openfootball snapshot using the ETL exporter. This snapshot provides partial Premier League data for the build check. The workflow uses no live data feeds and publishes only Playwright screenshots.
+
 ## Validate and build with ETL exports
 
 Set `TOUCHLINE_DATA_DIR` to the directory containing the static JSON exports. It defaults to `../data/exports` relative to `web/`. Relative overrides are resolved from the working directory.
