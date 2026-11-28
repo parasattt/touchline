@@ -282,12 +282,18 @@ class Settings:
     api_football_key: str | None
     enable_fotmob: bool
     enable_understat: bool
+    llm_provider: str = "gemini"
+    llm_model: str = "gemini-2.5-flash"
+    llm_api_key: str | None = None
+    llm_base_url: str | None = None
 
     def __repr__(self) -> str:
         return (
             f"Settings(db_path={self.db_path!r}, raw_cache_dir={self.raw_cache_dir!r}, "
             f"football_data_org_key={'<SET>' if self.football_data_org_key else '<UNSET>'}, "
             f"api_football_key={'<SET>' if self.api_football_key else '<UNSET>'}, "
+            f"llm_provider={self.llm_provider!r}, llm_model={self.llm_model!r}, "
+            f"llm_api_key={'<SET>' if self.llm_api_key else '<UNSET>'}, "
             f"enable_fotmob={self.enable_fotmob}, enable_understat={self.enable_understat})"
         )
 
@@ -295,6 +301,16 @@ class Settings:
     def from_env(cls, db_path: Path | None = None, raw_cache_dir: Path | None = None) -> Settings:
         fd_key = os.getenv("FOOTBALL_DATA_ORG_KEY", "").strip() or None
         af_key = os.getenv("API_FOOTBALL_KEY", "").strip() or None
+        llm_provider = os.getenv("LLM_PROVIDER", "gemini").strip().lower() or "gemini"
+        default_model = {
+            "gemini": "gemini-2.5-flash",
+            "openai": "gpt-4o-mini",
+            "anthropic": "claude-haiku-4-5",
+            "openai_compatible": "gpt-4o-mini",
+        }.get(llm_provider, "gemini-2.5-flash")
+        llm_model = os.getenv("LLM_MODEL", default_model).strip() or default_model
+        llm_key = os.getenv("LLM_API_KEY", "").strip() or None
+        llm_base_url = os.getenv("LLM_BASE_URL", "").strip() or None
         return cls(
             db_path=db_path or DEFAULT_DB_PATH,
             raw_cache_dir=raw_cache_dir or RAW_CACHE_DIR,
@@ -306,4 +322,8 @@ class Settings:
             api_football_key=af_key,
             enable_fotmob=_env_bool("ENABLE_FOTMOB", default=False),
             enable_understat=_env_bool("ENABLE_UNDERSTAT", default=False),
+            llm_provider=llm_provider,
+            llm_model=llm_model,
+            llm_api_key=llm_key,
+            llm_base_url=llm_base_url,
         )

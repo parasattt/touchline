@@ -711,6 +711,88 @@ class TouchlineStore:
         )
         self._conn.commit()
 
+    def get_cached_prediction(
+        self,
+        *,
+        match_id: str,
+        inputs_hash: str,
+        lang: str,
+        version: str = "v1",
+    ) -> dict[str, Any] | None:
+        """Look up a cached localized prediction by ``(match_id, inputs_hash, lang, version)``."""
+        row = self._conn.execute(
+            """
+            SELECT prediction_id, match_id, version, generated_at, model,
+                   prompt_version, inputs_hash, lang, payload_json
+            FROM predictions
+            WHERE match_id = ? AND inputs_hash = ? AND lang = ? AND version = ?
+            LIMIT 1
+            """,
+            (match_id, inputs_hash, lang, version),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+    def upsert_prediction(
+        self,
+        *,
+        prediction_id: str,
+        match_id: str,
+        version: str,
+        generated_at: str,
+        model: str,
+        prompt_version: str,
+        inputs_hash: str,
+        lang: str,
+        payload_json: str,
+    ) -> None:
+        """Persist a validated localized prediction into the SQLite cache table."""
+        self._conn.execute(
+            """
+            INSERT INTO predictions (
+                prediction_id, match_id, version, generated_at, model,
+                prompt_version, inputs_hash, lang, payload_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(match_id, inputs_hash, lang, version) DO UPDATE SET
+                generated_at = excluded.generated_at,
+                model = excluded.model,
+                prompt_version = excluded.prompt_version,
+                payload_json = excluded.payload_json
+            """,
+            (
+                prediction_id,
+                match_id,
+                version,
+                generated_at,
+                model,
+                prompt_version,
+                inputs_hash,
+                lang,
+                payload_json,
+            ),
+        )
+        self._conn.commit()
+
+    def get_latest_predictions_for_match(
+        self, match_id: str, *, version: str = "v1"
+    ) -> dict[str, dict[str, Any]]:
+        """Return latest cached prediction row per language (``en``, ``kk``, ``ru``)."""
+        rows = self._conn.execute(
+            """
+            SELECT prediction_id, match_id, version, generated_at, model,
+                   prompt_version, inputs_hash, lang, payload_json
+            FROM predictions
+            WHERE match_id = ? AND version = ?
+            ORDER BY generated_at DESC
+            """,
+            (match_id, version),
+        ).fetchall()
+        out: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            lang = str(r["lang"])
+            if lang not in out:
+                out[lang] = dict(r)
+        return out
+
     def get_table_counts(self) -> dict[str, int]:
         tables = [
             "competitions",

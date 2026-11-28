@@ -33,6 +33,7 @@ def test_optional_shot_providers_disabled_by_default(monkeypatch: object) -> Non
 def test_settings_repr_never_leaks_secrets(tmp_path: Path) -> None:
     secret_fd = "super-secret-fdorg-token-12345"
     secret_af = "super-secret-apifootball-99999"
+    secret_llm = "AIzaSySuperSecretGeminiKey123456"
     settings = Settings(
         db_path=tmp_path / "test.sqlite",
         raw_cache_dir=tmp_path / "raw",
@@ -41,8 +42,12 @@ def test_settings_repr_never_leaks_secrets(tmp_path: Path) -> None:
         api_football_key=secret_af,
         enable_fotmob=False,
         enable_understat=False,
+        llm_provider="gemini",
+        llm_model="gemini-2.5-flash",
+        llm_api_key=secret_llm,
     )
     rendered = repr(settings)
     assert secret_fd not in rendered
     assert secret_af not in rendered
+    assert secret_llm not in rendered
     assert "<SET>" in rendered
