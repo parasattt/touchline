@@ -31,3 +31,7 @@ These engineering rules govern all code, data pipelines, models, tests, and docu
 ## Git & Documentation
 - Use small commits with Conventional Commit messages (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`).
 - Keep `README.md` up to date with setup instructions, the data-source table, how to run the pipeline, and how to add a new league/competition.
+
+## Multi-agent protocol
+
+Work in separate clones and follow the lane ownership, task board, and Git protocol in [`docs/COORDINATION.md`](docs/COORDINATION.md). Use its Requests section for changes needed in another agent's lane and its Handoff log for completed work.
