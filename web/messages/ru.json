@@ -25,5 +25,33 @@
     "BL1": "Бундеслига",
     "SA": "Серия А",
     "FL1": "Лига 1"
+  },
+  "Fixture": {
+    "unavailable": "Недоступно",
+    "home": "Дома",
+    "away": "В гостях",
+    "week": "Тур {week, number}",
+    "kickoff": "Начало",
+    "venue": "Стадион",
+    "postponed": "Перенесён",
+    "prediction": "Прогноз",
+    "predictionPreview": "{home, number}–{away, number} · уверенность {confidence, number, percent}",
+    "resultScore": "Результат {home, number}–{away, number}"
+  },
+  "Club": {
+    "standing": "Положение в лиге",
+    "position": "Место",
+    "points": "Очки",
+    "form": "Последние пять матчей",
+    "formW": "Победа",
+    "formD": "Ничья",
+    "formL": "Поражение",
+    "formShortW": "В",
+    "formShortD": "Н",
+    "formShortL": "П",
+    "upcoming": "Предстоящие матчи лиги",
+    "noUpcoming": "Нет данных о предстоящих матчах.",
+    "results": "Прошедшие матчи",
+    "noResults": "Нет данных о прошедших матчах."
   }
 }

@@ -25,5 +25,33 @@
     "BL1": "Bundesliga",
     "SA": "Serie A",
     "FL1": "Ligue 1"
+  },
+  "Fixture": {
+    "unavailable": "Not available",
+    "home": "Home",
+    "away": "Away",
+    "week": "Matchweek {week, number}",
+    "kickoff": "Kickoff",
+    "venue": "Venue",
+    "postponed": "Postponed",
+    "prediction": "Prediction",
+    "predictionPreview": "{home, number}–{away, number} · {confidence, number, percent} confidence",
+    "resultScore": "Result {home, number}–{away, number}"
+  },
+  "Club": {
+    "standing": "League standing",
+    "position": "Position",
+    "points": "Points",
+    "form": "Last five",
+    "formW": "Win",
+    "formD": "Draw",
+    "formL": "Loss",
+    "formShortW": "W",
+    "formShortD": "D",
+    "formShortL": "L",
+    "upcoming": "Upcoming league fixtures",
+    "noUpcoming": "No upcoming fixtures available.",
+    "results": "Past results",
+    "noResults": "No past results available."
   }
 }

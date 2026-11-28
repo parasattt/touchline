@@ -8,6 +8,7 @@ const league = "PL|PD|BL1|SA|FL1";
 const season = "[0-9]{4}-[0-9]{4}";
 const week = "[1-9][0-9]*";
 const end = "(?![\\s\\S])";
+const clubSlug = new RegExp(`^${slug}${end}`);
 
 const patterns = {
   club: new RegExp(`^club/(${slug})\\.json${end}`),
@@ -38,6 +39,10 @@ export function exportKind(path: string): ExportKind {
 
 export function clubPath(slug: string) {
   return `club/${slug}.json`;
+}
+
+export function isClubSlug(value: string) {
+  return clubSlug.test(value);
 }
 
 export function matchPath(id: string) {
