@@ -1,0 +1,118 @@
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createExportStore } from "../../src/lib/data/store";
+
+const schemaDir = fileURLToPath(
+  new URL("../../../contracts/", import.meta.url),
+);
+const examples = {
+  meta: "meta.json",
+  "clubs-index": "clubs-index.json",
+  club: "club/northbridge.json",
+  match: "match/match-example-13.json",
+  matchweek: "league/PL/2026-2027/matchweek-13.json",
+  accuracy: "accuracy.json",
+};
+let dataDir: string;
+let store: ReturnType<typeof createExportStore>;
+
+beforeEach(() => {
+  dataDir = mkdtempSync(join(tmpdir(), "touchline-exports-"));
+  for (const [name, path] of Object.entries(examples)) {
+    const destination = join(dataDir, path);
+    mkdirSync(dirname(destination), { recursive: true });
+    copyFileSync(join(schemaDir, "examples", `${name}.json`), destination);
+  }
+  store = createExportStore({ dataDir, schemaDir });
+});
+
+afterEach(() => rmSync(dataDir, { recursive: true, force: true }));
+
+describe("Touchline exports", () => {
+  it("validates each contract and retains unavailable fields", () => {
+    expect(store.validateAll()).toEqual({
+      meta: 1,
+      "clubs-index": 1,
+      club: 1,
+      match: 1,
+      matchweek: 1,
+      accuracy: 1,
+    });
+    expect(
+      store.match("match-example-13").observations.shot_xg.values,
+    ).toBeNull();
+    expect(store.root("clubs-index").clubs).toHaveLength(2);
+  });
+
+  it("stops on a malformed JSON file without printing the JSON", () => {
+    writeFileSync(join(dataDir, examples.match), "[erroneous-text");
+    expect(() => store.validateAll()).toThrow(
+      /match-example-13\.json.*Invalid JSON/,
+    );
+  });
+
+  it("rejects invalid timestamps and fixture markers", () => {
+    const path = join(dataDir, examples.meta);
+    const valid = store.root("meta");
+    writeFileSync(
+      path,
+      JSON.stringify({ ...valid, generated_at: "2026-02-30T08:00:00Z" }),
+    );
+    expect(() => store.validateAll()).toThrow(/meta\.json.*date-time/);
+    writeFileSync(path, JSON.stringify({ ...valid, _fixture: true }));
+    expect(() => store.validateAll()).toThrow(
+      /meta\.json.*additional properties/,
+    );
+  });
+
+  it("checks file identity and rejects traversal from read methods", () => {
+    const path = join(dataDir, examples.match);
+    const content = readFileSync(path, "utf8");
+    writeFileSync(path, content.replace('"match-example-13"', '"wrong-id"'));
+    expect(() => store.validateAll()).toThrow(
+      /Match ID does not match its path/,
+    );
+    expect(() => store.club("../meta")).toThrow(/Unexpected export path/);
+  });
+
+  it("rejects missing required files and unexpected JSON paths", () => {
+    rmSync(join(dataDir, examples.accuracy));
+    expect(() => store.validateAll()).toThrow(
+      /Missing required export: .*accuracy\.json/,
+    );
+    writeFileSync(join(dataDir, "other.json"), "{}");
+    expect(() => store.validateAll()).toThrow(
+      /Unexpected export path: other\.json/,
+    );
+  });
+
+  it("rejects an inconsistent fixture copy across files", () => {
+    const match = store.match("match-example-13");
+    writeFileSync(
+      join(dataDir, examples.match),
+      JSON.stringify({ ...match, venue: "Another Ground" }),
+    );
+    expect(() => store.validateAll()).toThrow(
+      /Fixture match-example-13 disagrees with/,
+    );
+  });
+
+  it("checks the probability distribution", () => {
+    const match = store.match("match-example-13");
+    if (!match.prediction)
+      throw new Error("The contract example must include a prediction");
+    match.prediction.probabilities.draw = 0.2;
+    writeFileSync(join(dataDir, examples.match), JSON.stringify(match));
+    expect(() => store.validateAll()).toThrow(/probabilities must sum to 1/);
+  });
+});

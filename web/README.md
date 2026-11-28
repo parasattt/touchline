@@ -1,0 +1,32 @@
+# Touchline web
+
+The frontend uses Next.js App Router, strict TypeScript, Tailwind, shadcn/ui primitives, and next-intl. English is the default locale. The canonical locale paths are `/en`, `/kk`, and `/ru`. The theme starts dark and remembers the selected mode. Inter and Playfair Display are bundled through `next/font/local`.
+
+## Development
+
+Use Node.js 22.18 or later. Run the following from `web/`.
+
+```sh
+npm install
+npm run dev
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run test:e2e
+```
+
+The scaffold shell can run before the pipeline exports are available. Feature routes are separate work. Direct font loads, localization, and validation are local once the package dependencies are installed.
+
+## Validate and build with ETL exports
+
+Set `TOUCHLINE_DATA_DIR` to the directory containing the static JSON exports. It defaults to `../data/exports` relative to `web/`. Relative overrides are resolved from the working directory.
+
+```sh
+export TOUCHLINE_DATA_DIR=/path/to/touchline/data/exports
+npm run validate:data
+npm run build
+```
+
+The build command validates all JSON files beneath that directory against the six v1 Draft 2020-12 [contracts](../contracts/README.md) with date-time checks enabled. It requires `meta.json`, `clubs-index.json`, and `accuracy.json`, checks file identity and cross-file fixture copies, and fails on invalid, missing required, or unexpected JSON. Server Components can create a typed store with `createExportStore` from `@/lib/data/server`; use `root`, `club`, `match`, and `matchweek` for validated reads. Unavailable data retains the values declared in the export contract. Contract examples are used by unit tests in temporary directories.

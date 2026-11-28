@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(html:not(.light), html:not(.light) *));
+
+:root,
+.dark {
+  color-scheme: dark;
+  --background: #111714;
+  --foreground: #f2f4ec;
+  --card: #1a231e;
+  --card-foreground: var(--foreground);
+  --muted: #222e26;
+  --muted-foreground: #adbab0;
+  --border: #36473c;
+  --primary: #b6e28e;
+  --primary-foreground: #172512;
+  --ring: var(--primary);
+}
+
+.light {
+  color-scheme: light;
+  --background: #f5f5ed;
+  --foreground: #20271e;
+  --card: #fcfcf6;
+  --muted: #e8ece0;
+  --muted-foreground: #4e5c50;
+  --border: #cad3c4;
+  --primary: #356222;
+  --primary-foreground: #fafcf6;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --font-sans:
+    var(--type-ui), var(--type-ui-cyrillic), var(--type-ui-cyrillic-ext),
+    system-ui, sans-serif;
+  --font-serif: var(--type-editorial), Georgia, serif;
+}
+
+body {
+  @apply flex min-h-dvh flex-col bg-background font-sans text-foreground antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.site-width {
+  @apply mx-auto w-full max-w-6xl px-5 sm:px-10;
+}
+
+.site-header {
+  @apply border-b border-border;
+}
+
+.brand {
+  @apply min-h-11 content-center font-serif text-2xl leading-none font-bold tracking-tight;
+}
+
+.brand span {
+  @apply text-primary;
+}
+
+.language-link {
+  @apply grid min-h-11 min-w-11 place-items-center rounded-md text-sm font-semibold text-muted-foreground;
+}
+
+.language-link:hover,
+.language-link[aria-current="page"] {
+  @apply bg-muted text-foreground;
+}
+
+.language-link[aria-current="page"] {
+  box-shadow: inset 0 -2px var(--primary);
+}
+
+.intro {
+  @apply my-12 w-full border-s-2 border-primary ps-5 sm:my-20 sm:ps-9;
+}
+
+.intro h1 {
+  @apply max-w-[17ch] font-serif leading-[1.05] font-semibold tracking-tight text-balance;
+  font-size: clamp(2.75rem, 7.5vw, 6rem);
+  overflow-wrap: anywhere;
+}
+
+.intro p {
+  @apply mt-6 max-w-[44ch] text-base leading-relaxed text-muted-foreground sm:text-lg;
+}
+
+.site-footer {
+  @apply border-t border-border text-sm leading-relaxed text-muted-foreground;
+}
+
+.skip-link {
+  @apply fixed start-4 top-4 z-10 rounded-md bg-primary px-4 py-2 text-primary-foreground;
+}
+
+.skip-link:not(:focus) {
+  @apply sr-only;
+}
+
+.club-badge {
+  @apply inline-grid size-11 shrink-0 place-items-center rounded-xl border bg-card text-xs font-bold;
+  --club-accent: var(--club-accent-dark);
+  border-color: var(--club-accent);
+  color: var(--club-accent);
+}
+
+.light .club-badge {
+  --club-accent: var(--club-accent-light);
+}
