@@ -28,6 +28,7 @@ from touchline.config import (
 )
 from touchline.db.store import TouchlineStore
 from touchline.elo import rebuild_elo_in_store
+from touchline.export import DEFAULT_EXPORTS_DIR, export_static_site
 from touchline.reconciliation.matcher import (
     EntityReconciler,
     UnmatchedMatchRecord,
@@ -628,6 +629,8 @@ def run_phase1_pipeline(
     fetch_espn_details: bool = True,
     include_tm_coaches: bool = True,
     reprobe_understat: bool = False,
+    export_json: bool = True,
+    exports_dir: Path = DEFAULT_EXPORTS_DIR,
     strict: bool = True,
     as_of_date: str = "2026-11-28",
     docs_dir: Path = DOCS_DIR,
@@ -712,6 +715,9 @@ def run_phase1_pipeline(
             )
             raise SystemExit(1)
 
+        if export_json:
+            export_static_site(store, exports_dir)
+
         return counts
     finally:
         fdcu.close()
@@ -741,6 +747,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--reprobe-understat", action="store_true", help="Run weekly Understat re-probe"
     )
+    parser.add_argument("--skip-export", action="store_true", help="Skip static JSON export")
     parser.add_argument(
         "--non-strict", action="store_true", help="Do not exit non-zero on unmatched entities"
     )
@@ -755,6 +762,7 @@ def main(argv: list[str] | None = None) -> None:
         fetch_espn_details=not args.skip_espn_details,
         include_tm_coaches=not args.skip_tm_coaches,
         reprobe_understat=args.reprobe_understat,
+        export_json=not args.skip_export,
         strict=not args.non_strict,
         as_of_date=args.as_of,
     )
