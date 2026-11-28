@@ -70,7 +70,9 @@ export function createExportStore(options: Options = {}) {
   const source = resolveDataSource(options.dataDir);
   if (process.env.NODE_ENV === "production") assertProductionDataSource(source);
   const dataDir = source.directory;
-  const schemaDir = resolve(options.schemaDir ?? "../contracts");
+  const schemaDir = options.schemaDir
+    ? resolve(/* turbopackIgnore: true */ options.schemaDir)
+    : resolve("../contracts");
   const validators: { [K in ExportKind]: ValidateFunction<ExportData[K]> } =
     compileContracts(schemaDir);
 
