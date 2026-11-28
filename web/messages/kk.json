@@ -25,5 +25,33 @@
     "BL1": "Бундеслига",
     "SA": "А Сериясы",
     "FL1": "Лига 1"
+  },
+  "Fixture": {
+    "unavailable": "Қолжетімсіз",
+    "home": "Өз алаңында",
+    "away": "Қонақта",
+    "week": "{week, number}-тур",
+    "kickoff": "Басталуы",
+    "venue": "Стадион",
+    "postponed": "Кейінге қалдырылды",
+    "prediction": "Болжам",
+    "predictionPreview": "{home, number}–{away, number} · сенімділік {confidence, number, percent}",
+    "resultScore": "Нәтиже {home, number}–{away, number}"
+  },
+  "Club": {
+    "standing": "Турнир кестесі",
+    "position": "Орын",
+    "points": "Ұпай",
+    "form": "Соңғы бес матч",
+    "formW": "Жеңіс",
+    "formD": "Тең ойын",
+    "formL": "Жеңіліс",
+    "formShortW": "Ж",
+    "formShortD": "Т",
+    "formShortL": "Ұ",
+    "upcoming": "Алдағы лига матчтары",
+    "noUpcoming": "Алдағы матчтар туралы дерек жоқ.",
+    "results": "Өткен матчтардың нәтижелері",
+    "noResults": "Өткен матчтардың нәтижелері қолжетімсіз."
   }
 }

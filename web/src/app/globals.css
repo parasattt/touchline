@@ -195,6 +195,120 @@ body {
   @apply border-t border-border pt-2 text-xs text-muted-foreground;
 }
 
+.editorial-page {
+  @apply w-full py-10 sm:py-16;
+}
+
+.editorial-page h1 {
+  @apply font-serif text-4xl leading-tight font-semibold tracking-tight text-balance sm:text-6xl;
+}
+
+.club-heading {
+  @apply mb-6 flex items-center gap-4 sm:mb-8;
+}
+
+.club-heading .club-heading-badge {
+  @apply size-16 border-current text-lg sm:size-20 sm:text-xl;
+}
+
+.club-summary {
+  @apply grid gap-3 sm:grid-cols-2;
+}
+
+.score-panel {
+  @apply min-w-0 rounded-lg border border-border bg-card p-4 sm:p-5;
+}
+
+.score-panel h2 {
+  @apply mb-3 text-sm font-semibold text-muted-foreground;
+}
+
+.club-form {
+  @apply flex flex-wrap gap-1.5;
+}
+
+.form-chip {
+  @apply grid size-9 place-items-center rounded-md bg-muted text-sm font-bold;
+}
+
+.form-chip[data-result="W"] {
+  @apply bg-primary text-primary-foreground;
+}
+
+.form-chip[data-result="L"] {
+  @apply border border-current;
+}
+
+.form-chip abbr {
+  @apply no-underline;
+}
+
+.detail-section {
+  @apply mt-9 border-t border-border pt-5;
+}
+
+.detail-section > h2 {
+  @apply mb-4 font-serif text-2xl font-semibold tracking-tight sm:text-3xl;
+}
+
+.empty-detail {
+  @apply text-sm text-muted-foreground;
+}
+
+.club-fixtures {
+  @apply grid gap-3 md:grid-cols-2 lg:grid-cols-3;
+}
+
+.club-opponent,
+.club-result {
+  @apply flex min-w-0 items-center gap-3 text-sm font-semibold;
+}
+
+.club-opponent {
+  @apply my-3 hover:text-primary;
+}
+
+.fixture-details {
+  @apply grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 border-t border-border pt-3 text-sm;
+}
+
+.fixture-details dt {
+  @apply text-muted-foreground;
+}
+
+.kickoff {
+  @apply relative inline-block;
+}
+
+.kickoff time {
+  @apply rounded-sm underline decoration-dotted underline-offset-4;
+}
+
+.kickoff-tooltip {
+  @apply invisible absolute start-0 bottom-full z-10 mb-1 w-max max-w-52 rounded-md border border-border bg-card px-2 py-1 text-xs shadow-lg;
+}
+
+.kickoff:hover .kickoff-tooltip,
+.kickoff:focus-within .kickoff-tooltip {
+  @apply visible;
+}
+
+.club-results {
+  @apply divide-y divide-border rounded-lg border border-border bg-card;
+}
+
+.club-result {
+  @apply px-4 py-2 hover:bg-muted;
+}
+
+.club-result small {
+  @apply block text-xs font-normal text-muted-foreground;
+}
+
+.club-result-score {
+  @apply ms-auto shrink-0 text-lg;
+}
+
 .site-footer {
   @apply border-t border-border text-sm leading-relaxed text-muted-foreground;
 }
