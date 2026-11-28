@@ -475,6 +475,75 @@ body {
   @apply block h-full rounded-full bg-primary;
 }
 
+.league-nav {
+  @apply mb-5 flex flex-wrap gap-2 text-sm;
+}
+
+.league-nav a {
+  @apply rounded border border-border px-3 py-2 text-muted-foreground hover:bg-card hover:text-foreground;
+}
+
+.league-nav a[aria-current="page"] {
+  @apply border-primary bg-card text-primary;
+}
+
+.league-filters {
+  @apply mt-5 grid items-end gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,14rem)_auto] sm:justify-start;
+}
+
+.league-filters label {
+  @apply grid gap-1 text-sm text-muted-foreground;
+}
+
+.league-filters select {
+  @apply min-h-11 rounded-md border border-border bg-card px-3 text-foreground;
+}
+
+.league-filters button {
+  @apply min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground;
+}
+
+.league-result {
+  @apply grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(5.5rem,.45fr)] items-center gap-3 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_10rem] sm:px-4;
+}
+
+.league-result-teams {
+  @apply grid gap-1 sm:grid-cols-2;
+}
+
+.league-result-teams a {
+  @apply flex min-h-11 min-w-0 items-center gap-2 text-sm font-medium hover:text-primary;
+}
+
+.league-result-teams .club-badge {
+  @apply size-8;
+}
+
+.league-result-details {
+  @apply grid justify-items-end text-end;
+}
+
+.league-result-link {
+  @apply min-h-8 font-semibold text-primary hover:underline;
+}
+
+.league-standings {
+  @apply w-full border-collapse text-sm;
+}
+
+.league-standings th,
+.league-standings td {
+  @apply border-b border-border px-1.5 py-2 text-end sm:px-3;
+}
+
+.league-standings th:nth-child(2) {
+  @apply text-start;
+}
+
+.league-standings thead {
+  @apply text-xs text-muted-foreground;
+}
+
 .site-footer {
   @apply border-t border-border text-sm leading-relaxed text-muted-foreground;
 }

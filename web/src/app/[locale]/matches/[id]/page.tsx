@@ -8,20 +8,52 @@ import { MatchMetrics } from "@/components/match/metrics";
 import { MatchTimeline } from "@/components/match/timeline";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import {
+  archiveHref,
+  readArchiveWeek,
+  type ArchiveQuery,
+} from "@/lib/data/archive";
 import { isMatchId } from "@/lib/data/paths";
-import { createExportStore, readAvailableExport } from "@/lib/data/server";
+import {
+  createExportStore,
+  readAvailableExport,
+  type Match,
+} from "@/lib/data/server";
 
 export default async function MatchPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; id: string }>;
+  searchParams: Promise<ArchiveQuery>;
 }) {
-  const { locale, id } = await params;
+  const [{ locale, id }, query] = await Promise.all([params, searchParams]);
   if (!hasLocale(routing.locales, locale) || !isMatchId(id)) notFound();
   setRequestLocale(locale);
 
   const store = createExportStore();
-  const match = readAvailableExport(() => store.match(id));
+  const detail = readAvailableExport(() => store.match(id));
+  const archive = detail ? null : readArchiveWeek(store, query);
+  const fixture = archive?.matches.find((entry) => entry.id === id);
+  const unavailable = { availability: "unavailable", values: null } as const;
+  const match: Match | null =
+    detail ??
+    (fixture
+      ? {
+          ...fixture,
+          schema_version: 1,
+          events: unavailable,
+          observations: {
+            shot_xg: unavailable,
+            player_xg: unavailable,
+            player_xa: unavailable,
+            injuries: unavailable,
+            suspensions: unavailable,
+          },
+          prediction: null,
+          prediction_vs_actual: null,
+        }
+      : null);
   if (!match) notFound();
   const meta = readAvailableExport(() => store.root("meta"));
   const [t, f, league] = await Promise.all([
@@ -56,7 +88,11 @@ export default async function MatchPage({
       <header className="score-panel match-hero">
         <p className="match-hero-context">
           <Link
-            href={`/leagues/${match.competition_id}`}
+            href={
+              archive
+                ? archiveHref(`/leagues/${match.competition_id}`, archive)
+                : `/leagues/${match.competition_id}`
+            }
             className="text-primary hover:underline"
           >
             {league(match.competition_id)}
@@ -68,7 +104,14 @@ export default async function MatchPage({
           {t("title", { home: match.home.name, away: match.away.name })}
         </h1>
         <div className="match-hero-teams">
-          <Link className="match-team" href={`/clubs/${match.home.slug}`}>
+          <Link
+            className="match-team"
+            href={
+              archive
+                ? archiveHref(`/clubs/${match.home.slug}`, archive)
+                : `/clubs/${match.home.slug}`
+            }
+          >
             <ClubBadge club={match.home} decorative />
             <span>{match.home.name}</span>
           </Link>
@@ -86,7 +129,14 @@ export default async function MatchPage({
                   : f("unavailable")}
             </small>
           </div>
-          <Link className="match-team" href={`/clubs/${match.away.slug}`}>
+          <Link
+            className="match-team"
+            href={
+              archive
+                ? archiveHref(`/clubs/${match.away.slug}`, archive)
+                : `/clubs/${match.away.slug}`
+            }
+          >
             <ClubBadge club={match.away} decorative />
             <span>{match.away.name}</span>
           </Link>

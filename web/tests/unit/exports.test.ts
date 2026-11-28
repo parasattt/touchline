@@ -128,7 +128,7 @@ describe("Touchline exports", () => {
     expect(resolveDataSource(fixtureDir).sample).toBe(true);
     expect(
       createExportStore({ dataDir: fixtureDir, schemaDir }).validateAll(),
-    ).toEqual({ ...store.validateAll(), match: 2 });
+    ).toEqual({ ...store.validateAll(), match: 2, matchweek: 3 });
   });
 
   it("rejects marked exports in production, including through symlinks", () => {

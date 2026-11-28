@@ -1,4 +1,4 @@
-import type { ExportKind, LeagueCode } from "./types.ts";
+import { leagueCodes, type ExportKind, type LeagueCode } from "./types.ts";
 
 export type RootKind = "meta" | "clubs-index" | "accuracy";
 
@@ -10,6 +10,8 @@ const week = "[1-9][0-9]*";
 const end = "(?![\\s\\S])";
 const clubSlug = new RegExp(`^${slug}${end}`);
 const matchId = new RegExp(`^${id}${end}`);
+const seasonPattern = new RegExp(`^${season}${end}`);
+const weekPattern = new RegExp(`^${week}${end}`);
 
 const patterns = {
   club: new RegExp(`^club/(${slug})\\.json${end}`),
@@ -52,6 +54,21 @@ export function matchPath(id: string) {
 
 export function isMatchId(value: string) {
   return matchId.test(value);
+}
+
+export function isLeagueCode(value: string): value is LeagueCode {
+  return leagueCodes.some((code) => code === value);
+}
+
+export function isSeason(value: string) {
+  return seasonPattern.test(value);
+}
+
+export function parseMatchweek(value: string) {
+  const number = Number(value);
+  return weekPattern.test(value) && Number.isSafeInteger(number)
+    ? number
+    : null;
 }
 
 export function matchweekPath(

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "competition_id": "PL",
+  "competition_type": "league",
+  "season": "2026-2027",
+  "matchweek": 14,
+  "matches": [
+    {
+      "id": "match-example-14",
+      "competition_id": "PL",
+      "competition_type": "league",
+      "season": "2026-2027",
+      "matchweek": 14,
+      "status": "scheduled",
+      "kickoff_utc": "2026-12-02T20:00:00Z",
+      "venue": "Harbour Park",
+      "home": {
+        "id": "club-harbour",
+        "slug": "harbour-athletic",
+        "name": "Harbour Athletic",
+        "short_name": "Harbour",
+        "primary_color": "#A93947"
+      },
+      "away": {
+        "id": "club-northbridge",
+        "slug": "northbridge",
+        "name": "Northbridge FC",
+        "short_name": "Northbridge",
+        "primary_color": "#31569A"
+      },
+      "result": null
+    }
+  ]
+}
