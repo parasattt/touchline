@@ -1,0 +1,658 @@
+"""Match Feature Pack assembler grounding Phase 3 predictions and LLM narratives.
+
+Assembles all leak-free, strictly verified pre-match inputs for a fixture into one
+canonical, deterministic, SHA-256-hashed ``MatchFeaturePack``:
+- League table position, points, last-5 form, recent goals & single-provider xG,
+  home/away split PPG, rest days, coach, pre-match Tier 1+2 Elo, H2H history.
+- Active injuries/suspensions/card risks with explicit ``confirmed`` vs ``estimated`` flags.
+- Statistical baseline output (Dixon-Coles hybrid probabilities, top-5 scorelines, xG).
+- Confirmed or Probable Starting XIs with pitch ``(line, slot)`` and Form Ratings (0–10).
+- Coherent predicted scorer & minute scenario matching ``predicted_score``.
+- Explicit ``data_gaps`` list. Never reads ``match_odds_offline`` or invents data.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
+from datetime import date
+from typing import Any
+
+from touchline.config import COMPETITIONS_BY_ID
+from touchline.db.store import TouchlineStore
+from touchline.models.dixon_coles import MatchPrediction, TouchlineDixonColesModel
+from touchline.models.form_rating import AppearanceRecord, PlayerFormRating
+from touchline.models.probable_xi import (
+    LineupStatus,
+    ProbableLineup,
+    build_confirmed_lineup,
+    build_probable_xi,
+    load_club_history_and_absences_from_store,
+)
+from touchline.models.scorer_allocator import (
+    GoalEventTiming,
+    MatchScenario,
+    allocate_match_scenario,
+)
+
+
+@dataclass(frozen=True)
+class TeamAbsenceNote:
+    """Grounded absence/caution entry surfaced to downstream narratives."""
+
+    player_id: str
+    player_name: str
+    category: str  # 'injury' | 'suspension' | 'card_risk' | 'absence_unexplained'
+    status_flag: str  # 'confirmed' | 'estimated'
+    reason: str
+
+
+@dataclass(frozen=True)
+class TeamFeatureSummary:
+    """Pre-match form, standings, Elo, rest, and availability summary for one side."""
+
+    club_id: str
+    club_name: str
+    short_name: str
+    league_position: int | None
+    played: int
+    points: int
+    goal_difference: int
+    last_5_form: tuple[str, ...]  # Most recent first ('W' | 'D' | 'L')
+    recent_goals_for_avg: float | None
+    recent_goals_against_avg: float | None
+    recent_xg_for_avg: float | None  # Single-provider football_data_co_uk only; else None
+    recent_xg_against_avg: float | None
+    venue_split_ppg: float | None  # Home PPG for home side; away PPG for away side
+    elo_rating: float | None
+    rest_days: int | None
+    coach_name: str | None
+    absences: tuple[TeamAbsenceNote, ...]
+
+
+@dataclass(frozen=True)
+class HeadToHeadSummary:
+    """Recent league head-to-head record strictly before ``as_of_date``."""
+
+    meetings_count: int
+    home_club_wins: int
+    draws: int
+    away_club_wins: int
+    last_meeting_date: str | None
+    last_meeting_score: str | None
+
+
+@dataclass(frozen=True)
+class MatchFeaturePack:
+    """Complete leak-free feature pack + baseline + coherent scenario for one match."""
+
+    match_id: str
+    competition_id: str
+    competition_code: str
+    competition_name: str
+    season_id: str
+    matchweek: int | None
+    kickoff_utc: str
+    match_date: str
+    venue: str | None
+    as_of_date: str
+    home: TeamFeatureSummary
+    away: TeamFeatureSummary
+    head_to_head: HeadToHeadSummary
+    baseline: dict[str, Any]
+    lineup_status: LineupStatus | None
+    home_lineup: ProbableLineup | None
+    away_lineup: ProbableLineup | None
+    scenario: MatchScenario
+    data_gaps: tuple[str, ...]
+    inputs_hash: str
+
+    def to_llm_prompt_dict(self) -> dict[str, Any]:
+        """Serialize strictly grounded facts for Phase 3 LLM prompt generation (zero odds)."""
+        return {
+            "match": {
+                "match_id": self.match_id,
+                "competition_code": self.competition_code,
+                "competition_name": self.competition_name,
+                "season_id": self.season_id,
+                "matchweek": self.matchweek,
+                "kickoff_utc": self.kickoff_utc,
+                "venue": self.venue,
+            },
+            "home": asdict(self.home),
+            "away": asdict(self.away),
+            "head_to_head": asdict(self.head_to_head),
+            "baseline": self.baseline,
+            "lineup_status": self.lineup_status,
+            "lineups": {
+                "home": self.home_lineup.to_contract_dict() if self.home_lineup else None,
+                "away": self.away_lineup.to_contract_dict() if self.away_lineup else None,
+            },
+            "predicted_scorers": [e.to_contract_dict() for e in self.scenario.events],
+            "top_scorer_candidates": {
+                "home": [
+                    {
+                        "player_id": c.player_id,
+                        "player_name": c.player_name,
+                        "position": c.position,
+                        "is_starter": c.is_starter,
+                        "anytime_goal_prob": c.anytime_goal_prob,
+                        "form_rating": c.form_rating,
+                    }
+                    for c in self.scenario.home_candidates[:6]
+                ],
+                "away": [
+                    {
+                        "player_id": c.player_id,
+                        "player_name": c.player_name,
+                        "position": c.position,
+                        "is_starter": c.is_starter,
+                        "anytime_goal_prob": c.anytime_goal_prob,
+                        "form_rating": c.form_rating,
+                    }
+                    for c in self.scenario.away_candidates[:6]
+                ],
+            },
+            "data_gaps": list(self.data_gaps),
+        }
+
+
+def compute_inputs_hash(payload: dict[str, Any]) -> str:
+    """Compute stable SHA-256 hex digest of a feature pack payload for cache keying."""
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _compute_standings_as_of(
+    store: TouchlineStore,
+    *,
+    competition_id: str,
+    season_id: str,
+    as_of_date: str,
+) -> dict[str, tuple[int, int, int, int]]:
+    """Return ``club_id -> (rank, played, points, gd)`` strictly from matches ``< as_of_date``."""
+    rows = store.conn.execute(
+        """
+        SELECT home_club_id, away_club_id, home_goals, away_goals
+        FROM matches
+        WHERE competition_id = ?
+          AND season_id = ?
+          AND status = 'FINISHED'
+          AND match_date < ?
+          AND home_goals IS NOT NULL
+          AND away_goals IS NOT NULL
+        """,
+        (competition_id, season_id, as_of_date),
+    ).fetchall()
+
+    stats: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0])  # played, pts, gf, ga
+    for r in rows:
+        h, a = str(r["home_club_id"]), str(r["away_club_id"])
+        hg, ag = int(r["home_goals"]), int(r["away_goals"])
+        stats[h][0] += 1
+        stats[a][0] += 1
+        stats[h][2] += hg
+        stats[h][3] += ag
+        stats[a][2] += ag
+        stats[a][3] += hg
+        if hg > ag:
+            stats[h][1] += 3
+        elif ag > hg:
+            stats[a][1] += 3
+        else:
+            stats[h][1] += 1
+            stats[a][1] += 1
+
+    ordered = sorted(
+        stats.items(),
+        key=lambda item: (-item[1][1], -(item[1][2] - item[1][3]), -item[1][2], item[0]),
+    )
+    return {
+        cid: (rank, vals[0], vals[1], vals[2] - vals[3])
+        for rank, (cid, vals) in enumerate(ordered, start=1)
+    }
+
+
+def _latest_elo_before(store: TouchlineStore, *, club_id: str, as_of_date: str) -> float | None:
+    row = store.conn.execute(
+        """
+        SELECT elo
+        FROM club_elo_daily
+        WHERE club_id = ? AND rating_date <= ?
+        ORDER BY rating_date DESC
+        LIMIT 1
+        """,
+        (club_id, as_of_date),
+    ).fetchone()
+    return round(float(row["elo"]), 1) if row is not None else None
+
+
+def _build_team_summary(
+    store: TouchlineStore,
+    *,
+    club_id: str,
+    competition_id: str,
+    season_id: str,
+    is_home_fixture: bool,
+    match_date: str,
+    as_of_date: str,
+    standings: Mapping[str, tuple[int, int, int, int]],
+) -> TeamFeatureSummary:
+    c_row = store.conn.execute(
+        "SELECT canonical_name, short_name FROM clubs WHERE club_id = ?",
+        (club_id,),
+    ).fetchone()
+    cname = str(c_row["canonical_name"]) if c_row else club_id
+    sname = str(c_row["short_name"]) if c_row else club_id
+
+    rank_info = standings.get(club_id)
+    league_pos = rank_info[0] if rank_info else None
+    played = rank_info[1] if rank_info else 0
+    points = rank_info[2] if rank_info else 0
+    gd = rank_info[3] if rank_info else 0
+
+    recent_rows = store.conn.execute(
+        """
+        SELECT m.match_id, m.match_date, m.home_club_id, m.away_club_id,
+               m.home_goals, m.away_goals,
+               mts_f.xg AS xg_for, mts_f.xg_source AS xg_src_f,
+               mts_a.xg AS xg_ag, mts_a.xg_source AS xg_src_a
+        FROM matches m
+        LEFT JOIN match_team_stats mts_f
+          ON mts_f.match_id = m.match_id AND mts_f.club_id = ?
+        LEFT JOIN match_team_stats mts_a
+          ON mts_a.match_id = m.match_id AND mts_a.club_id != ?
+        WHERE m.competition_id = ?
+          AND m.season_id = ?
+          AND m.status = 'FINISHED'
+          AND m.match_date < ?
+          AND (m.home_club_id = ? OR m.away_club_id = ?)
+          AND m.home_goals IS NOT NULL
+          AND m.away_goals IS NOT NULL
+        ORDER BY m.match_date DESC, m.kickoff_utc DESC
+        """,
+        (club_id, club_id, competition_id, season_id, as_of_date, club_id, club_id),
+    ).fetchall()
+
+    form_list: list[str] = []
+    gf_vals: list[int] = []
+    ga_vals: list[int] = []
+    xg_f_vals: list[float] = []
+    xg_a_vals: list[float] = []
+    xg_sources: set[str] = set()
+    split_pts: list[int] = []
+
+    for idx, r in enumerate(recent_rows):
+        was_home = str(r["home_club_id"]) == club_id
+        gf = int(r["home_goals"]) if was_home else int(r["away_goals"])
+        ga = int(r["away_goals"]) if was_home else int(r["home_goals"])
+        pts = 3 if gf > ga else (1 if gf == ga else 0)
+        if was_home == is_home_fixture:
+            split_pts.append(pts)
+        if idx < 5:
+            form_list.append("W" if gf > ga else ("D" if gf == ga else "L"))
+            gf_vals.append(gf)
+            ga_vals.append(ga)
+            if r["xg_for"] is not None and r["xg_ag"] is not None:
+                if r["xg_src_f"]:
+                    xg_sources.add(str(r["xg_src_f"]))
+                if r["xg_src_a"]:
+                    xg_sources.add(str(r["xg_src_a"]))
+                xg_f_vals.append(float(r["xg_for"]))
+                xg_a_vals.append(float(r["xg_ag"]))
+
+    if len(xg_sources) > 1:
+        raise ValueError(f"Mixed xG providers detected for {club_id}: {sorted(xg_sources)}")
+
+    rest_days: int | None = None
+    if recent_rows:
+        last_dt = date.fromisoformat(str(recent_rows[0]["match_date"]))
+        cur_dt = date.fromisoformat(match_date)
+        rest_days = max(0, (cur_dt - last_dt).days)
+
+    coach_row = store.conn.execute(
+        """
+        SELECT name FROM coaches
+        WHERE club_id = ? AND end_date IS NULL
+        ORDER BY CASE WHEN source = 'football_data_org' THEN 0 ELSE 1 END, updated_at DESC
+        LIMIT 1
+        """,
+        (club_id,),
+    ).fetchone()
+    coach_name = str(coach_row["name"]) if coach_row else None
+
+    inj_rows = store.conn.execute(
+        """
+        SELECT player_id, player_name, category, status_flag, reason
+        FROM injuries
+        WHERE club_id = ? AND player_id IS NOT NULL
+        ORDER BY category, player_name
+        """,
+        (club_id,),
+    ).fetchall()
+    absence_notes = tuple(
+        TeamAbsenceNote(
+            player_id=str(r["player_id"]),
+            player_name=str(r["player_name"]),
+            category=str(r["category"]),
+            status_flag=str(r["status_flag"]),
+            reason=str(r["reason"]),
+        )
+        for r in inj_rows
+    )
+
+    return TeamFeatureSummary(
+        club_id=club_id,
+        club_name=cname,
+        short_name=sname,
+        league_position=league_pos,
+        played=played,
+        points=points,
+        goal_difference=gd,
+        last_5_form=tuple(form_list),
+        recent_goals_for_avg=round(sum(gf_vals) / len(gf_vals), 2) if gf_vals else None,
+        recent_goals_against_avg=round(sum(ga_vals) / len(ga_vals), 2) if ga_vals else None,
+        recent_xg_for_avg=round(sum(xg_f_vals) / len(xg_f_vals), 2) if xg_f_vals else None,
+        recent_xg_against_avg=round(sum(xg_a_vals) / len(xg_a_vals), 2) if xg_a_vals else None,
+        venue_split_ppg=round(sum(split_pts) / len(split_pts), 2) if split_pts else None,
+        elo_rating=_latest_elo_before(store, club_id=club_id, as_of_date=as_of_date),
+        rest_days=rest_days,
+        coach_name=coach_name,
+        absences=absence_notes,
+    )
+
+
+def _build_h2h_summary(
+    store: TouchlineStore,
+    *,
+    home_club_id: str,
+    away_club_id: str,
+    as_of_date: str,
+) -> HeadToHeadSummary:
+    rows = store.conn.execute(
+        """
+        SELECT match_date, home_club_id, away_club_id, home_goals, away_goals
+        FROM matches
+        WHERE status = 'FINISHED'
+          AND match_date < ?
+          AND home_goals IS NOT NULL
+          AND away_goals IS NOT NULL
+          AND (
+            (home_club_id = ? AND away_club_id = ?)
+            OR (home_club_id = ? AND away_club_id = ?)
+          )
+        ORDER BY match_date DESC
+        LIMIT 5
+        """,
+        (as_of_date, home_club_id, away_club_id, away_club_id, home_club_id),
+    ).fetchall()
+    if not rows:
+        return HeadToHeadSummary(0, 0, 0, 0, None, None)
+
+    h_wins = 0
+    draws = 0
+    a_wins = 0
+    for r in rows:
+        hg, ag = int(r["home_goals"]), int(r["away_goals"])
+        if hg == ag:
+            draws += 1
+        elif (str(r["home_club_id"]) == home_club_id and hg > ag) or (
+            str(r["away_club_id"]) == home_club_id and ag > hg
+        ):
+            h_wins += 1
+        else:
+            a_wins += 1
+
+    latest = rows[0]
+    last_score = f"{latest['home_goals']}-{latest['away_goals']}"
+    return HeadToHeadSummary(
+        meetings_count=len(rows),
+        home_club_wins=h_wins,
+        draws=draws,
+        away_club_wins=a_wins,
+        last_meeting_date=str(latest["match_date"]),
+        last_meeting_score=last_score,
+    )
+
+
+def build_match_feature_pack(
+    store: TouchlineStore,
+    *,
+    match_id: str,
+    baseline_model: TouchlineDixonColesModel | None = None,
+    baseline_prediction: MatchPrediction | None = None,
+    all_appearances: Sequence[AppearanceRecord],
+    form_ratings: Mapping[str, PlayerFormRating],
+    goal_timings: Sequence[GoalEventTiming],
+    as_of_date: str | None = None,
+) -> MatchFeaturePack:
+    """Assemble the complete, leak-free ``MatchFeaturePack`` for a single match."""
+    m_row = store.conn.execute(
+        """
+        SELECT match_id, competition_id, season_id, matchweek, kickoff_utc,
+               match_date, venue, home_club_id, away_club_id,
+               home_formation, away_formation, lineup_status
+        FROM matches
+        WHERE match_id = ?
+        """,
+        (match_id,),
+    ).fetchone()
+    if m_row is None:
+        raise ValueError(f"Match not found in store: {match_id}")
+
+    comp_id = str(m_row["competition_id"])
+    comp = COMPETITIONS_BY_ID[comp_id]
+    season_id = str(m_row["season_id"])
+    match_date = str(m_row["match_date"])
+    eff_as_of = as_of_date or match_date
+    home_id = str(m_row["home_club_id"])
+    away_id = str(m_row["away_club_id"])
+
+    standings = _compute_standings_as_of(
+        store, competition_id=comp_id, season_id=season_id, as_of_date=eff_as_of
+    )
+    home_sum = _build_team_summary(
+        store,
+        club_id=home_id,
+        competition_id=comp_id,
+        season_id=season_id,
+        is_home_fixture=True,
+        match_date=match_date,
+        as_of_date=eff_as_of,
+        standings=standings,
+    )
+    away_sum = _build_team_summary(
+        store,
+        club_id=away_id,
+        competition_id=comp_id,
+        season_id=season_id,
+        is_home_fixture=False,
+        match_date=match_date,
+        as_of_date=eff_as_of,
+        standings=standings,
+    )
+    h2h = _build_h2h_summary(
+        store, home_club_id=home_id, away_club_id=away_id, as_of_date=eff_as_of
+    )
+
+    if baseline_prediction is not None:
+        pred = baseline_prediction
+    elif baseline_model is not None:
+        pred = baseline_model.predict(
+            home_id, away_id, home_elo=home_sum.elo_rating, away_elo=away_sum.elo_rating
+        )
+    else:
+        raise ValueError("Either baseline_model or baseline_prediction must be provided")
+
+    # Resolve confirmed vs probable lineups
+    home_apps = [a for a in all_appearances if a.club_id == home_id]
+    away_apps = [a for a in all_appearances if a.club_id == away_id]
+    home_hist, home_abs = load_club_history_and_absences_from_store(
+        store, club_id=home_id, as_of_date=eff_as_of
+    )
+    away_hist, away_abs = load_club_history_and_absences_from_store(
+        store, club_id=away_id, as_of_date=eff_as_of
+    )
+
+    home_lineup: ProbableLineup | None = None
+    away_lineup: ProbableLineup | None = None
+    if str(m_row["lineup_status"]) == "confirmed":
+        h_conf = [a for a in home_apps if a.match_id == match_id and a.started]
+        a_conf = [a for a in away_apps if a.match_id == match_id and a.started]
+        home_lineup = build_confirmed_lineup(
+            club_id=home_id,
+            formation=str(m_row["home_formation"]) if m_row["home_formation"] else None,
+            confirmed_starters=h_conf,
+            form_ratings=form_ratings,
+        )
+        away_lineup = build_confirmed_lineup(
+            club_id=away_id,
+            formation=str(m_row["away_formation"]) if m_row["away_formation"] else None,
+            confirmed_starters=a_conf,
+            form_ratings=form_ratings,
+        )
+
+    if home_lineup is None:
+        home_lineup = build_probable_xi(
+            club_id=home_id,
+            match_history=home_hist,
+            club_appearances=home_apps,
+            absences=home_abs,
+            form_ratings=form_ratings,
+            as_of_date=eff_as_of,
+        )
+    if away_lineup is None:
+        away_lineup = build_probable_xi(
+            club_id=away_id,
+            match_history=away_hist,
+            club_appearances=away_apps,
+            absences=away_abs,
+            form_ratings=form_ratings,
+            as_of_date=eff_as_of,
+        )
+
+    lineup_status: LineupStatus | None
+    if home_lineup is None and away_lineup is None:
+        lineup_status = None
+    elif (
+        home_lineup is not None
+        and away_lineup is not None
+        and home_lineup.lineup_status == "confirmed"
+        and away_lineup.lineup_status == "confirmed"
+    ):
+        lineup_status = "confirmed"
+    else:
+        lineup_status = "probable"
+
+    scenario = allocate_match_scenario(
+        match_id=match_id,
+        home_club_id=home_id,
+        away_club_id=away_id,
+        competition_id=comp_id,
+        predicted_score=pred.predicted_score,
+        home_expected_goals=pred.home_xg,
+        away_expected_goals=pred.away_xg,
+        home_lineup=home_lineup,
+        away_lineup=away_lineup,
+        home_appearances=home_apps,
+        away_appearances=away_apps,
+        home_absences=home_abs,
+        away_absences=away_abs,
+        form_ratings=form_ratings,
+        goal_timings=goal_timings,
+        as_of_date=eff_as_of,
+    )
+
+    # Confidence = max outcome probability (normalized clarity indicator in [0.33, 1.0])
+    confidence = round(
+        max(
+            pred.probabilities.home_win,
+            pred.probabilities.draw,
+            pred.probabilities.away_win,
+        ),
+        4,
+    )
+    baseline_dict: dict[str, Any] = {
+        "model_name": pred.model_name,
+        "predicted_score": {
+            "home": pred.predicted_score[0],
+            "away": pred.predicted_score[1],
+        },
+        "probabilities": {
+            "home_win": round(pred.probabilities.home_win, 6),
+            "draw": round(pred.probabilities.draw, 6),
+            "away_win": round(pred.probabilities.away_win, 6),
+        },
+        "top_scorelines": [
+            {"score": {"home": s[0], "away": s[1]}, "probability": round(p, 6)}
+            for s, p in pred.top_scorelines
+        ],
+        "expected_goals": {
+            "home": round(pred.home_xg, 3),
+            "away": round(pred.away_xg, 3),
+        },
+        "confidence": confidence,
+        "xg_source_used": pred.xg_source_used,
+        "dc_weight_used": round(pred.dc_weight_used, 4),
+        "xg_weight_used": round(pred.xg_weight_used, 4),
+    }
+
+    # Explicit v1 Option-2 data gaps (matches contracts/match.schema.json enum)
+    gaps: list[str] = ["shot_xg", "player_xg", "player_xa", "injuries", "suspensions"]
+    if home_sum.recent_xg_for_avg is None or away_sum.recent_xg_for_avg is None:
+        gaps.append("team_xg")
+    if home_lineup is None or away_lineup is None:
+        gaps.append("lineups")
+    if home_sum.played == 0 or away_sum.played == 0:
+        gaps.append("historical_form")
+
+    # Assemble deterministic inputs_hash over all pre-match facts (excluding volatile timestamps)
+    temp_pack = MatchFeaturePack(
+        match_id=match_id,
+        competition_id=comp_id,
+        competition_code=comp.code,
+        competition_name=comp.name,
+        season_id=season_id,
+        matchweek=int(m_row["matchweek"]) if m_row["matchweek"] is not None else None,
+        kickoff_utc=str(m_row["kickoff_utc"]),
+        match_date=match_date,
+        venue=str(m_row["venue"]) if m_row["venue"] else None,
+        as_of_date=eff_as_of,
+        home=home_sum,
+        away=away_sum,
+        head_to_head=h2h,
+        baseline=baseline_dict,
+        lineup_status=lineup_status,
+        home_lineup=home_lineup,
+        away_lineup=away_lineup,
+        scenario=scenario,
+        data_gaps=tuple(gaps),
+        inputs_hash="",
+    )
+    digest = compute_inputs_hash(temp_pack.to_llm_prompt_dict())
+
+    return MatchFeaturePack(
+        match_id=temp_pack.match_id,
+        competition_id=temp_pack.competition_id,
+        competition_code=temp_pack.competition_code,
+        competition_name=temp_pack.competition_name,
+        season_id=temp_pack.season_id,
+        matchweek=temp_pack.matchweek,
+        kickoff_utc=temp_pack.kickoff_utc,
+        match_date=temp_pack.match_date,
+        venue=temp_pack.venue,
+        as_of_date=temp_pack.as_of_date,
+        home=temp_pack.home,
+        away=temp_pack.away,
+        head_to_head=temp_pack.head_to_head,
+        baseline=temp_pack.baseline,
+        lineup_status=temp_pack.lineup_status,
+        home_lineup=temp_pack.home_lineup,
+        away_lineup=temp_pack.away_lineup,
+        scenario=temp_pack.scenario,
+        data_gaps=temp_pack.data_gaps,
+        inputs_hash=digest,
+    )
