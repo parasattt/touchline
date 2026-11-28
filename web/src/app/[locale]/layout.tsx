@@ -74,7 +74,7 @@ export default async function LocaleLayout({
                         key={language}
                         href="/"
                         locale={language}
-                        aria-label={languageNames[language]}
+                        aria-label={`${language.toUpperCase()} ${languageNames[language]}`}
                         aria-current={language === locale ? "page" : undefined}
                         hrefLang={language}
                         lang={language}
