@@ -1,0 +1,71 @@
+name: Web CI
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "contracts/**"
+      - ".github/workflows/web-ci.yml"
+      - "etl/src/**"
+      - "etl/pyproject.toml"
+      - "data/samples/openfootball_2026-27_en.1.json"
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Lint, typecheck, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Validate development exports
+        run: npm run validate:data
+        env:
+          TOUCHLINE_DATA_DIR: tests/fixtures/exports
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-data-banner-screenshots
+          path: web/test-results/**/*.png
+          if-no-files-found: error
+      - name: Confirm the production build rejects sample exports
+        env:
+          TOUCHLINE_DATA_DIR: tests/fixtures/exports
+        run: |
+          if npm run build > "$RUNNER_TEMP/sample-build.log" 2>&1; then
+            echo "Production build unexpectedly accepted sample exports."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/sample-build.log"
+          grep -F 'Touchline SAMPLE DATA is forbidden in production' "$RUNNER_TEMP/sample-build.log"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: etl/pyproject.toml
+      - name: Generate exports from the committed openfootball snapshot
+        working-directory: .
+        run: |
+          python -m pip install -e ./etl
+          python web/scripts/prepare-ci-exports.py "$RUNNER_TEMP/touchline-ci-exports"
+      - name: Build with validated exports
+        run: TOUCHLINE_DATA_DIR="$RUNNER_TEMP/touchline-ci-exports" npm run build
