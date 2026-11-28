@@ -5,6 +5,7 @@ import kk from "../../messages/kk.json" with { type: "json" };
 import ru from "../../messages/ru.json" with { type: "json" };
 
 async function audit(page: Page) {
+  await expect(page).toHaveTitle("Touchline");
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(
     violations
