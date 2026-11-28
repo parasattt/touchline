@@ -1,0 +1,168 @@
+{
+  "generated_at_utc": "2026-11-28T19:20:29.373084+00:00",
+  "resolved_club_hits": 141890,
+  "resolved_tier2_dynamic_clubs": 0,
+  "resolved_match_hits": 70829,
+  "unmatched_club_count": 0,
+  "unmatched_match_count": 0,
+  "unmatched_clubs": [],
+  "unmatched_matches": [],
+  "warnings": [
+    "FOOTBALL_DATA_ORG_KEY not set in environment; skipped football-data.org v4 sync."
+  ],
+  "known_collision_traps_audit": [
+    {
+      "trap": "Paris FC (Ligue 1)",
+      "raw_name": "Paris FC",
+      "expected_club_id": "paris-fc",
+      "resolved_club_id": "paris-fc",
+      "canonical_name": "Paris FC",
+      "passed": true
+    },
+    {
+      "trap": "Paris SG (FDCU)",
+      "raw_name": "Paris SG",
+      "expected_club_id": "paris-sg",
+      "resolved_club_id": "paris-sg",
+      "canonical_name": "Paris Saint-Germain",
+      "passed": true
+    },
+    {
+      "trap": "Paris Saint-Germain FC (openfootball)",
+      "raw_name": "Paris Saint-Germain FC",
+      "expected_club_id": "paris-sg",
+      "resolved_club_id": "paris-sg",
+      "canonical_name": "Paris Saint-Germain",
+      "passed": true
+    },
+    {
+      "trap": "AC Milan (ESPN/openfootball)",
+      "raw_name": "AC Milan",
+      "expected_club_id": "ac-milan",
+      "resolved_club_id": "ac-milan",
+      "canonical_name": "AC Milan",
+      "passed": true
+    },
+    {
+      "trap": "Milan (FDCU)",
+      "raw_name": "Milan",
+      "expected_club_id": "ac-milan",
+      "resolved_club_id": "ac-milan",
+      "canonical_name": "AC Milan",
+      "passed": true
+    },
+    {
+      "trap": "FC Internazionale Milano (openfootball)",
+      "raw_name": "FC Internazionale Milano",
+      "expected_club_id": "inter-milan",
+      "resolved_club_id": "inter-milan",
+      "canonical_name": "Inter Milan",
+      "passed": true
+    },
+    {
+      "trap": "Internazionale (ESPN)",
+      "raw_name": "Internazionale",
+      "expected_club_id": "inter-milan",
+      "resolved_club_id": "inter-milan",
+      "canonical_name": "Inter Milan",
+      "passed": true
+    },
+    {
+      "trap": "Inter (FDCU)",
+      "raw_name": "Inter",
+      "expected_club_id": "inter-milan",
+      "resolved_club_id": "inter-milan",
+      "canonical_name": "Inter Milan",
+      "passed": true
+    },
+    {
+      "trap": "FC Cologne (ESPN exonym)",
+      "raw_name": "FC Cologne",
+      "expected_club_id": "fc-koln",
+      "resolved_club_id": "fc-koln",
+      "canonical_name": "1. FC Köln",
+      "passed": true
+    },
+    {
+      "trap": "1. FC Köln (openfootball)",
+      "raw_name": "1. FC Köln",
+      "expected_club_id": "fc-koln",
+      "resolved_club_id": "fc-koln",
+      "canonical_name": "1. FC Köln",
+      "passed": true
+    },
+    {
+      "trap": "FC Koln (FDCU)",
+      "raw_name": "FC Koln",
+      "expected_club_id": "fc-koln",
+      "resolved_club_id": "fc-koln",
+      "canonical_name": "1. FC Köln",
+      "passed": true
+    },
+    {
+      "trap": "Deportivo A Coruña (FotMob Galician)",
+      "raw_name": "Deportivo A Coruña",
+      "expected_club_id": "deportivo-la-coruna",
+      "resolved_club_id": "deportivo-la-coruna",
+      "canonical_name": "Deportivo La Coruña",
+      "passed": true
+    },
+    {
+      "trap": "La Coruna (FDCU)",
+      "raw_name": "La Coruna",
+      "expected_club_id": "deportivo-la-coruna",
+      "resolved_club_id": "deportivo-la-coruna",
+      "canonical_name": "Deportivo La Coruña",
+      "passed": true
+    },
+    {
+      "trap": "RC Deportivo La Coruña (openfootball)",
+      "raw_name": "RC Deportivo La Coruña",
+      "expected_club_id": "deportivo-la-coruna",
+      "resolved_club_id": "deportivo-la-coruna",
+      "canonical_name": "Deportivo La Coruña",
+      "passed": true
+    },
+    {
+      "trap": "Deportivo (ESPN)",
+      "raw_name": "Deportivo",
+      "expected_club_id": "deportivo-la-coruna",
+      "resolved_club_id": "deportivo-la-coruna",
+      "canonical_name": "Deportivo La Coruña",
+      "passed": true
+    },
+    {
+      "trap": "Deportivo Alavés (distinct club!)",
+      "raw_name": "Deportivo Alavés",
+      "expected_club_id": "deportivo-alaves",
+      "resolved_club_id": "deportivo-alaves",
+      "canonical_name": "Deportivo Alavés",
+      "passed": true
+    },
+    {
+      "trap": "Alaves (FDCU)",
+      "raw_name": "Alaves",
+      "expected_club_id": "deportivo-alaves",
+      "resolved_club_id": "deportivo-alaves",
+      "canonical_name": "Deportivo Alavés",
+      "passed": true
+    }
+  ],
+  "database_table_counts": {
+    "competitions": 10,
+    "seasons": 17,
+    "clubs": 326,
+    "club_aliases": 866,
+    "club_source_map": 553,
+    "players": 2762,
+    "matches": 64985,
+    "match_team_stats": 58920,
+    "match_events": 9279,
+    "appearances": 24402,
+    "shots": 0,
+    "club_elo_daily": 127835,
+    "coaches": 119,
+    "injuries": 190,
+    "match_odds_offline": 29441
+  }
+}
