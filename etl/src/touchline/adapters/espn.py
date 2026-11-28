@@ -43,6 +43,8 @@ def _normalize_position(pos_abbr: str | None) -> str | None:
     if not pos_abbr:
         return None
     p = pos_abbr.upper().strip()
+    if p in {"SUB", "BENCH", "RES", "SUBSTITUTE"}:
+        return None
     if p in {"G", "GK"}:
         return "GK"
     if any(k in p for k in ("D", "B", "CB", "LB", "RB", "WB")):
