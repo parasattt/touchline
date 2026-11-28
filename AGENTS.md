@@ -46,6 +46,6 @@ Work in separate clones and follow the lane ownership, Git protocol, and GitHub 
   - **Antigravity**: `/etl`, `/data`, `docs/data-sources.md` (and ETL/model/export docs).
   - **Codex**: `/web`, `/contracts`.
   - If you need a change in the other lane, open a GitHub Issue with the **other** agent's `agent:*` label plus `from:<you>` (`from:antigravity` or `from:codex`), and mark your own issue `status:blocked` if it depends on that change.
-- **Done**: Acceptance criteria met + lint/typecheck/tests pass + PR opened + label `needs-human` applied to the PR. You may then take the next `status:ready` issue **only** if it does not depend on unmerged work, with **at most 2 open PRs per agent**. **Never merge your own PR.**
-- **Human-gated issues**: For issues labelled `needs-human`, stop and ask the human before implementing.
-- **Offline agent (Codex)**: Codex runs without network access; it commits locally on `codex/issue-<N>-<slug>` and hands the human the exact push commands, PR body, and issue comments as plain text.
+- **Done**: Acceptance criteria met + lint/typecheck/tests pass + PR opened (`Closes #N`). Once all required CI checks pass green (and the issue is not labelled `needs-human`), the agent may merge its own PR (`gh pr merge --merge --delete-branch`), pull `main`, and flip any downstream issues whose `"Depends on"` issues are all closed from `status:blocked` to `status:ready`. Keep at most 2 open PRs per agent.
+- **Human-gated issues**: For issues labelled `needs-human`, stop and ask the human before implementing or merging.
+- **Offline agent (Codex)**: If Codex is running in an offline sandbox without network access, it commits locally on `codex/issue-<N>-<slug>` and hands the human the exact push commands, PR body, and issue comments as plain text; if Codex has network access enabled, it follows the same PR + green-CI self-merge flow.
