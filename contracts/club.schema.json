@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://touchline.example/contracts/v1/club.schema.json",
+  "title": "Touchline club profile and fixtures",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "profile",
+    "season",
+    "standing",
+    "last_5_form",
+    "next_fixtures",
+    "recent_results"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "profile": {"$ref": "definitions.json#/$defs/club_profile"},
+    "season": {"$ref": "definitions.json#/$defs/season"},
+    "standing": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "as_of",
+            "rank",
+            "played",
+            "wins",
+            "draws",
+            "losses",
+            "goals_for",
+            "goals_against",
+            "points"
+          ],
+          "properties": {
+            "as_of": {"$ref": "definitions.json#/$defs/utc_timestamp"},
+            "rank": {"type": "integer", "minimum": 1},
+            "played": {"type": "integer", "minimum": 0},
+            "wins": {"type": "integer", "minimum": 0},
+            "draws": {"type": "integer", "minimum": 0},
+            "losses": {"type": "integer", "minimum": 0},
+            "goals_for": {"type": "integer", "minimum": 0},
+            "goals_against": {"type": "integer", "minimum": 0},
+            "points": {"type": "integer"}
+          }
+        },
+        {"type": "null"}
+      ]
+    },
+    "last_5_form": {
+      "type": "array",
+      "items": {
+        "enum": ["W", "D", "L"]
+      },
+      "maxItems": 5
+    },
+    "next_fixtures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fixture", "prediction_preview"],
+        "properties": {
+          "fixture": {
+            "allOf": [
+              {"$ref": "definitions.json#/$defs/fixture"},
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "enum": ["scheduled", "postponed"]
+                  }
+                }
+              }
+            ]
+          },
+          "prediction_preview": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["predicted_score", "probabilities", "confidence"],
+                "properties": {
+                  "predicted_score": {"$ref": "definitions.json#/$defs/score"},
+                  "probabilities": {"$ref": "definitions.json#/$defs/probabilities"},
+                  "confidence": {"$ref": "definitions.json#/$defs/probability"}
+                }
+              },
+              {"type": "null"}
+            ]
+          }
+        }
+      },
+      "maxItems": 3
+    },
+    "recent_results": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {"$ref": "definitions.json#/$defs/fixture"},
+          {
+            "type": "object",
+            "properties": {
+              "status": {"const": "finished"}
+            }
+          }
+        ]
+      },
+      "uniqueItems": true
+    }
+  }
+}

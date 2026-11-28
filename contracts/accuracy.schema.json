@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://touchline.example/contracts/v1/accuracy.schema.json",
+  "title": "Touchline evaluated prediction accuracy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "evaluated_count",
+    "outcome_hit_rate",
+    "exact_score_hits",
+    "rps",
+    "brier",
+    "evaluated_predictions"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "generated_at": {"$ref": "definitions.json#/$defs/utc_timestamp"},
+    "evaluated_count": {"type": "integer", "minimum": 0},
+    "outcome_hit_rate": {
+      "anyOf": [
+        {"$ref": "definitions.json#/$defs/probability"},
+        {"type": "null"}
+      ]
+    },
+    "exact_score_hits": {"type": "integer", "minimum": 0},
+    "rps": {
+      "anyOf": [
+        {"$ref": "definitions.json#/$defs/rps"},
+        {"type": "null"}
+      ]
+    },
+    "brier": {
+      "anyOf": [
+        {"$ref": "definitions.json#/$defs/brier"},
+        {"type": "null"}
+      ]
+    },
+    "evaluated_predictions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "match_id",
+          "competition_id",
+          "season",
+          "prediction_generated_at",
+          "predicted_score",
+          "actual_score",
+          "probabilities",
+          "outcome_hit",
+          "exact_score_hit",
+          "rps",
+          "brier",
+          "evaluated_at"
+        ],
+        "properties": {
+          "match_id": {"$ref": "definitions.json#/$defs/id"},
+          "competition_id": {"$ref": "definitions.json#/$defs/league"},
+          "season": {"$ref": "definitions.json#/$defs/season"},
+          "prediction_generated_at": {"$ref": "definitions.json#/$defs/utc_timestamp"},
+          "predicted_score": {"$ref": "definitions.json#/$defs/score"},
+          "actual_score": {"$ref": "definitions.json#/$defs/score"},
+          "probabilities": {"$ref": "definitions.json#/$defs/probabilities"},
+          "outcome_hit": {"type": "boolean"},
+          "exact_score_hit": {"type": "boolean"},
+          "rps": {"$ref": "definitions.json#/$defs/rps"},
+          "brier": {"$ref": "definitions.json#/$defs/brier"},
+          "evaluated_at": {"$ref": "definitions.json#/$defs/utc_timestamp"}
+        },
+        "allOf": [
+          {
+            "if": {
+              "type": "object",
+              "properties": {
+                "exact_score_hit": {"const": true}
+              },
+              "required": ["exact_score_hit"]
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "outcome_hit": {"const": true}
+              }
+            }
+          }
+        ]
+      },
+      "uniqueItems": true
+    }
+  },
+  "if": {
+    "type": "object",
+    "properties": {
+      "evaluated_count": {"const": 0}
+    },
+    "required": ["evaluated_count"]
+  },
+  "then": {
+    "type": "object",
+    "properties": {
+      "outcome_hit_rate": {"type": "null"},
+      "rps": {"type": "null"},
+      "brier": {"type": "null"},
+      "exact_score_hits": {"const": 0},
+      "evaluated_predictions": {"type": "array", "maxItems": 0}
+    }
+  },
+  "else": {
+    "type": "object",
+    "properties": {
+      "outcome_hit_rate": {"$ref": "definitions.json#/$defs/probability"},
+      "rps": {"$ref": "definitions.json#/$defs/rps"},
+      "brier": {"$ref": "definitions.json#/$defs/brier"},
+      "evaluated_predictions": {"type": "array", "minItems": 1}
+    }
+  }
+}

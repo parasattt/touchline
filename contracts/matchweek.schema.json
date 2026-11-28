@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://touchline.example/contracts/v1/matchweek.schema.json",
+  "title": "Touchline league matchweek",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "competition_id", "competition_type", "season", "matchweek", "matches"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "competition_id": {"$ref": "definitions.json#/$defs/league"},
+    "competition_type": {"const": "league"},
+    "season": {"$ref": "definitions.json#/$defs/season"},
+    "matchweek": {"type": "integer", "minimum": 1},
+    "matches": {
+      "type": "array",
+      "items": {"$ref": "definitions.json#/$defs/fixture"},
+      "uniqueItems": true
+    }
+  }
+}
