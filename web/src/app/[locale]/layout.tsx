@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { hasLocale } from "next-intl";
+import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -46,47 +46,49 @@ export default async function LocaleLayout({
           uiCyrillicExtended.variable,
         ].join(" ")}
       >
-        <TouchlineTheme>
-          <a className="skip-link" href="#main-content">
-            {t("skip")}
-          </a>
-          <header className="site-header">
-            <div className="site-width flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-              <Link href="/" className="brand" aria-label="Touchline">
-                Touchline<span aria-hidden="true">.</span>
-              </Link>
-              <div className="flex items-center gap-2 sm:gap-4">
-                <nav aria-label={t("language")} className="flex gap-1">
-                  {routing.locales.map((language) => (
-                    <Link
-                      key={language}
-                      href="/"
-                      locale={language}
-                      aria-label={languageNames[language]}
-                      aria-current={language === locale ? "page" : undefined}
-                      hrefLang={language}
-                      lang={language}
-                      className="language-link"
-                    >
-                      {language.toUpperCase()}
-                    </Link>
-                  ))}
-                </nav>
-                <ThemeToggle label={t("theme")} />
+        <NextIntlClientProvider messages={null}>
+          <TouchlineTheme>
+            <a className="skip-link" href="#main-content">
+              {t("skip")}
+            </a>
+            <header className="site-header">
+              <div className="site-width flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+                <Link href="/" className="brand" aria-label="Touchline">
+                  Touchline<span aria-hidden="true">.</span>
+                </Link>
+                <div className="flex items-center gap-2 sm:gap-4">
+                  <nav aria-label={t("language")} className="flex gap-1">
+                    {routing.locales.map((language) => (
+                      <Link
+                        key={language}
+                        href="/"
+                        locale={language}
+                        aria-label={languageNames[language]}
+                        aria-current={language === locale ? "page" : undefined}
+                        hrefLang={language}
+                        lang={language}
+                        className="language-link"
+                      >
+                        {language.toUpperCase()}
+                      </Link>
+                    ))}
+                  </nav>
+                  <ThemeToggle label={t("theme")} />
+                </div>
               </div>
-            </div>
-          </header>
-          <main
-            id="main-content"
-            className="site-width flex flex-1 items-center"
-            tabIndex={-1}
-          >
-            {children}
-          </main>
-          <footer className="site-footer">
-            <div className="site-width py-7">{t("disclaimer")}</div>
-          </footer>
-        </TouchlineTheme>
+            </header>
+            <main
+              id="main-content"
+              className="site-width flex flex-1 items-center"
+              tabIndex={-1}
+            >
+              {children}
+            </main>
+            <footer className="site-footer">
+              <div className="site-width py-7">{t("disclaimer")}</div>
+            </footer>
+          </TouchlineTheme>
+        </NextIntlClientProvider>
       </body>
     </html>
   );
