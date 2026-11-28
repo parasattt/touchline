@@ -6,5 +6,24 @@
     "theme": "Switch color theme",
     "skip": "Skip to content",
     "disclaimer": "AI-generated predictions for entertainment and analysis. Not betting advice."
+  },
+  "Home": {
+    "search": "Find a club",
+    "searchPlaceholder": "Search clubs by name or alias",
+    "searchResults": "Club results available. Use the arrow keys to choose a club.",
+    "searchEmpty": "No clubs found.",
+    "searchUnavailable": "Club search is not available.",
+    "leagues": "Leagues",
+    "featured": "Featured fixtures",
+    "featuredEmpty": "No featured fixtures available.",
+    "predictedScore": "Predicted score",
+    "predictionUnavailable": "Prediction not available."
+  },
+  "Leagues": {
+    "PL": "Premier League",
+    "PD": "La Liga",
+    "BL1": "Bundesliga",
+    "SA": "Serie A",
+    "FL1": "Ligue 1"
   }
 }

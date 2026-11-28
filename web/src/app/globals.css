@@ -85,18 +85,114 @@ body {
   box-shadow: inset 0 -2px var(--primary);
 }
 
-.intro {
-  @apply my-12 w-full border-s-2 border-primary ps-5 sm:my-20 sm:ps-9;
+.home {
+  @apply w-full pb-16;
 }
 
-.intro h1 {
-  @apply max-w-[17ch] font-serif leading-[1.05] font-semibold tracking-tight text-balance;
+.home-intro {
+  @apply mx-auto max-w-3xl px-2 pt-14 pb-16 text-center sm:pt-24;
+}
+
+.home-intro h1 {
+  @apply mx-auto font-serif leading-[1.02] font-semibold tracking-tight text-balance;
   font-size: clamp(2.75rem, 7.5vw, 6rem);
   overflow-wrap: anywhere;
 }
 
-.intro p {
-  @apply mt-6 max-w-[44ch] text-base leading-relaxed text-muted-foreground sm:text-lg;
+.home-intro p {
+  @apply mx-auto mt-5 max-w-[44ch] text-base leading-relaxed text-muted-foreground sm:text-lg;
+}
+
+.club-search {
+  @apply relative z-10 mx-auto mt-8 max-w-xl text-start;
+}
+
+.club-search-field {
+  @apply flex min-h-14 items-center gap-3 rounded-lg border border-primary bg-card px-4 text-primary;
+}
+
+.club-search-field:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.club-search-field input {
+  @apply min-h-14 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground;
+}
+
+.club-search-results,
+.club-search-empty {
+  @apply absolute inset-x-0 top-full mt-2 rounded-lg border border-border bg-card shadow-xl;
+}
+
+.club-search-empty {
+  @apply px-4 py-3 text-sm text-muted-foreground;
+}
+
+.club-search-results {
+  @apply max-h-72 overflow-auto p-1;
+}
+
+.club-search-results button {
+  @apply flex min-h-12 w-full items-center gap-3 rounded-md p-2 text-start font-medium;
+}
+
+.club-search-results button:hover,
+.club-search-results button[aria-selected="true"] {
+  @apply bg-muted;
+}
+
+.club-search-results small {
+  @apply block text-xs font-normal text-muted-foreground;
+}
+
+.home-section {
+  @apply border-t border-border pt-5 pb-7;
+}
+
+.home-section h2 {
+  @apply mb-4 font-serif text-2xl font-semibold tracking-tight sm:text-3xl;
+}
+
+.league-tiles {
+  @apply grid grid-cols-2 gap-2 md:grid-cols-5;
+}
+
+.league-tile {
+  @apply flex min-h-14 items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm font-semibold sm:px-4;
+}
+
+.league-tile svg {
+  @apply shrink-0 text-primary;
+}
+
+.home-fixtures {
+  @apply grid gap-3 sm:grid-cols-2 lg:grid-cols-3;
+}
+
+.home-fixture {
+  @apply grid gap-3 rounded-lg border border-border bg-card p-4;
+}
+
+.league-tile:hover,
+.home-fixture:hover {
+  @apply border-primary;
+}
+
+.home-fixture-meta {
+  @apply flex flex-wrap justify-between gap-2 text-xs text-muted-foreground;
+}
+
+.home-fixture-team {
+  @apply flex items-center gap-3 text-sm font-semibold;
+}
+
+.home-fixture-score {
+  @apply ms-auto text-lg text-primary;
+}
+
+.home-fixture-caption {
+  @apply border-t border-border pt-2 text-xs text-muted-foreground;
 }
 
 .site-footer {

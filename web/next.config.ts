@@ -16,6 +16,7 @@ export default function config(phase: string): NextConfig {
 
   return withNextIntl({
     poweredByHeader: false,
+    devIndicators: false,
     generateBuildId() {
       // Type generation loads the production config without creating a build.
       assertProductionDataSource(resolveDataSource());

@@ -1,6 +1,7 @@
 type Version = { schema_version: 1 };
 
-export type LeagueCode = "PL" | "PD" | "BL1" | "SA" | "FL1";
+export const leagueCodes = ["PL", "PD", "BL1", "SA", "FL1"] as const;
+export type LeagueCode = (typeof leagueCodes)[number];
 type Side = "home" | "away";
 type Score = Record<Side, number>;
 type Probabilities = { home_win: number; draw: number; away_win: number };

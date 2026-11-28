@@ -49,7 +49,11 @@
         },
         "result": null
       },
-      "prediction_preview": null
+      "prediction_preview": {
+        "predicted_score": { "home": 1, "away": 2 },
+        "probabilities": { "home_win": 0.29, "draw": 0.26, "away_win": 0.45 },
+        "confidence": 0.62
+      }
     }
   ],
   "recent_results": [

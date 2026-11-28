@@ -42,3 +42,30 @@ for (const { name, width, height } of [
     );
   });
 }
+
+test("opens and dismisses the club search list by keyboard", async ({
+  page,
+}) => {
+  await page.goto("/en");
+  const search = page.getByRole("combobox", { name: "Find a club" });
+  await search.fill("NFC");
+  const option = page.getByRole("option", { name: /northbridge fc/i });
+  await expect(option).toBeVisible();
+  await search.press("ArrowDown");
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  await expect(search).toBeFocused();
+  await search.press("Escape");
+  await expect(search).toHaveAttribute("aria-expanded", "false");
+  await search.fill("No matching club");
+  await expect(
+    page.getByRole("status").filter({ hasText: "No clubs found." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Leagues" }).getByRole("link"),
+  ).toHaveCount(5);
+  await expect(
+    page
+      .getByRole("region", { name: "Featured fixtures" })
+      .getByRole("link", { name: /harbour.+northbridge/i }),
+  ).toContainText("Predicted score");
+});
