@@ -37,6 +37,7 @@ The markdown "Requests" list is retired. **If you need a change in the other age
 
 Add the newest entry first, including the issue/PR number, branch, checks, and any known gaps.
 
+- **2026-11-29 · Codex · Phase 4 `[C8]` (#27, `codex/issue-27-localized-accessibility-tests`).** Added Playwright flows and axe checks for search, club, match, history, and accuracy across English, Kazakh, and Russian. Vitest covers search normalization, contrast, export integrity, and results-based standings.
 - **2026-11-29 · Codex · Phase 4 `[C7]` (#26, `codex/issue-26-accuracy`).** Added the localized public accuracy page and source attributions in the global footer. Verified the populated ledger with development fixtures and the zero-evaluation state with local ETL exports.
 - **2026-11-29 · Codex · Phase 4 `[C6]` (#25, `codex/issue-25-league-history`).** Added league, season, and matchweek browsing, results-based standings, and links that retain historical context for matches and clubs without separate detail exports. The table uses available results and displays that basis. The local archive covers all five leagues back to 2014/15.
 - **2026-11-29 · Codex · Phase 4 `[C5]` (#24, `codex/issue-24-match-page`).** Added the localized match view with exported prediction and result, outcome probabilities, lineups and form ratings, recorded and predicted timelines, xG and availability, localized reasoning, and freshness. Local ETL data supplies recorded events. The marked test match supplies a populated forecast for Playwright.

@@ -26,6 +26,8 @@ TOUCHLINE_DATA_DIR=tests/fixtures/exports npm run dev
 
 Playwright starts its own development server using these exports. Keep the `.sample-data` marker if you copy the fixture directory. Production builds and servers reject marked data directories.
 
+The localized Playwright flow checks search, club, match, history, and accuracy in English, Kazakh, and Russian. Axe checks each view for serious and critical violations. The focused tests also exercise local kickoff times, theme switching, source attribution, and missing data.
+
 ## Web CI
 
 Web CI runs lint, type checking, Vitest, and Playwright on pull requests that affect the frontend, contracts, or build inputs. It verifies that the production build rejects the development fixtures. It then builds with exports generated in the runner from the checked-in openfootball snapshot using the ETL exporter. This snapshot provides partial Premier League data for the build check. The workflow uses no live data feeds and publishes only Playwright screenshots.
