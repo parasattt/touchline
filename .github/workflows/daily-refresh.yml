@@ -1,0 +1,110 @@
+name: Daily Data & Prediction Refresh
+
+on:
+  schedule:
+    # Daily full ETL, Elo, prediction refresh, evaluation, and contract-validated export at 04:00 UTC
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      as_of_date:
+        description: "Reference UTC date (YYYY-MM-DD); defaults to today UTC"
+        required: false
+        type: string
+      horizon_days:
+        description: "Prediction horizon in days for upcoming fixtures"
+        required: false
+        default: "18"
+        type: string
+      reprobe_understat:
+        description: "Also run Understat weekly health re-probe"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: touchline-data-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  daily-refresh:
+    name: Daily ETL, predictions, evaluation & export
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FOOTBALL_DATA_ORG_KEY: ${{ secrets.FOOTBALL_DATA_ORG_KEY }}
+      API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
+      LLM_MODEL: ${{ vars.LLM_MODEL || 'gemini-2.5-flash' }}
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL || '' }}
+      ENABLE_FOTMOB: "false"
+      ENABLE_UNDERSTAT: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "etl/pyproject.toml"
+
+      - name: Set up Python 3.12 and ETL dependencies
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e "./etl[dev]"
+
+      - name: Restore raw disk cache and SQLite warehouse
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/raw
+            data/db
+          key: touchline-data-${{ github.run_id }}
+          restore-keys: |
+            touchline-data-
+
+      - name: Resolve reference UTC date
+        id: meta
+        run: |
+          AS_OF="${{ inputs.as_of_date }}"
+          if [ -z "$AS_OF" ]; then
+            AS_OF=$(date -u +%Y-%m-%d)
+          fi
+          echo "as_of=$AS_OF" >> "$GITHUB_OUTPUT"
+
+      - name: Run strict ETL, reconciliation, Tier 1+2 Elo, and inferred availability
+        run: |
+          EXTRA_ARGS=""
+          if [ "${{ inputs.reprobe_understat }}" = "true" ]; then
+            EXTRA_ARGS="--reprobe-understat"
+          fi
+          PYTHONPATH=etl/src .venv/bin/python -m touchline.pipeline \
+            --espn-seasons 2026-27 \
+            --as-of "${{ steps.meta.outputs.as_of }}" \
+            --skip-export \
+            $EXTRA_ARGS
+
+      - name: Generate cached predictions, evaluate finished matches, and export static JSON
+        run: |
+          HORIZON="${{ inputs.horizon_days || '18' }}"
+          PYTHONPATH=etl/src .venv/bin/python -m touchline.predict_pipeline \
+            --as-of "${{ steps.meta.outputs.as_of }}" \
+            --horizon-days "$HORIZON" \
+            --langs en,kk,ru
+
+      - name: Validate all exported JSON artifacts against /contracts
+        run: PYTHONPATH=etl/src:. .venv/bin/pytest -v etl/tests/test_contracts.py
+
+      - name: Upload static exports and reconciliation audit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: touchline-exports-daily-${{ steps.meta.outputs.as_of }}
+          path: |
+            data/exports
+            docs/reconciliation-report.md
+          retention-days: 7
+          if-no-files-found: error

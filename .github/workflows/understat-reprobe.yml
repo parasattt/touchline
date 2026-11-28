@@ -1,0 +1,54 @@
+name: Weekly Understat Health Re-Probe
+
+on:
+  schedule:
+    # Weekly health check every Monday at 06:00 UTC (keeps Understat disabled by default)
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: touchline-understat-reprobe
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  reprobe:
+    name: Check Understat upstream availability
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ENABLE_FOTMOB: "false"
+      ENABLE_UNDERSTAT: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "etl/pyproject.toml"
+
+      - name: Set up Python 3.12 and ETL dependencies
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e "./etl[dev]"
+
+      - name: Run non-destructive Understat health re-probe
+        run: |
+          PYTHONPATH=etl/src .venv/bin/python - <<'EOF'
+          from touchline.adapters.understat import UnderstatShotDataProvider
+          from touchline.config import Settings
+          from touchline.db.store import TouchlineStore
+
+          settings = Settings.from_env()
+          provider = UnderstatShotDataProvider(settings)
+          status, detail = provider.reprobe()
+          store = TouchlineStore(settings.db_path)
+          store.init_schema()
+          store.record_source_health("understat", status, detail)
+          store.close()
+          print(f"Understat weekly re-probe: status={status} detail={detail}")
+          EOF

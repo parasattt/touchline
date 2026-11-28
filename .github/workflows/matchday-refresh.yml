@@ -1,0 +1,102 @@
+name: Matchday Lineup, Result & Prediction Refresh
+
+on:
+  schedule:
+    # Every 20 minutes during Fri-Mon European Top-5 matchday windows (11:00-22:59 UTC)
+    - cron: "*/20 11-22 * * 5,6,0,1"
+    # Every 30 minutes during Tue-Thu midweek matchday windows (17:00-22:59 UTC)
+    - cron: "*/30 17-22 * * 2,3,4"
+  workflow_dispatch:
+    inputs:
+      as_of_date:
+        description: "Reference UTC date (YYYY-MM-DD); defaults to today UTC"
+        required: false
+        type: string
+      horizon_days:
+        description: "Short matchday prediction window in days (T-24h / T-1h)"
+        required: false
+        default: "3"
+        type: string
+
+concurrency:
+  group: touchline-data-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  matchday-refresh:
+    name: Incremental matchday lineup/result sync & inputs_hash refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FOOTBALL_DATA_ORG_KEY: ${{ secrets.FOOTBALL_DATA_ORG_KEY }}
+      API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
+      LLM_MODEL: ${{ vars.LLM_MODEL || 'gemini-2.5-flash' }}
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL || '' }}
+      ENABLE_FOTMOB: "false"
+      ENABLE_UNDERSTAT: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: "etl/pyproject.toml"
+
+      - name: Set up Python 3.12 and ETL dependencies
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e "./etl[dev]"
+
+      - name: Restore raw disk cache and SQLite warehouse
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/raw
+            data/db
+          key: touchline-data-matchday-${{ github.run_id }}
+          restore-keys: |
+            touchline-data-matchday-
+            touchline-data-
+
+      - name: Resolve reference UTC date
+        id: meta
+        run: |
+          AS_OF="${{ inputs.as_of_date }}"
+          if [ -z "$AS_OF" ]; then
+            AS_OF=$(date -u +%Y-%m-%d)
+          fi
+          echo "as_of=$AS_OF" >> "$GITHUB_OUTPUT"
+
+      - name: Refresh current-season schedules, confirmed lineups, and results
+        run: |
+          PYTHONPATH=etl/src .venv/bin/python -m touchline.pipeline \
+            --espn-seasons 2026-27 \
+            --skip-tm-coaches \
+            --skip-export \
+            --as-of "${{ steps.meta.outputs.as_of }}"
+
+      - name: Refresh T-24h / T-1h predictions (cached by inputs_hash) & score finished matches
+        run: |
+          HORIZON="${{ inputs.horizon_days || '3' }}"
+          PYTHONPATH=etl/src .venv/bin/python -m touchline.predict_pipeline \
+            --as-of "${{ steps.meta.outputs.as_of }}" \
+            --horizon-days "$HORIZON" \
+            --langs en,kk,ru
+
+      - name: Validate exported JSON artifacts against /contracts
+        run: PYTHONPATH=etl/src:. .venv/bin/pytest -v etl/tests/test_contracts.py
+
+      - name: Upload updated matchday exports artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: touchline-exports-matchday-${{ steps.meta.outputs.as_of }}
+          path: data/exports
+          retention-days: 3
+          if-no-files-found: error
