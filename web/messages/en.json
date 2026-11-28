@@ -110,5 +110,22 @@
     "injuries": "Injuries",
     "suspensions": "Suspensions",
     "estimated": "Estimated"
+  },
+  "History": {
+    "browse": "Browse leagues",
+    "season": "Season",
+    "week": "Matchweek",
+    "show": "Show fixtures",
+    "fixtures": "Fixtures and results",
+    "noFixtures": "No fixtures available for this selection.",
+    "standings": "Results-based standings",
+    "standingsNote": "Based on available results through matchweek {week, number}. League tiebreakers and points deductions may differ.",
+    "matchBetween": "{home} vs {away}",
+    "rank": "Rank",
+    "club": "Club",
+    "played": "Played",
+    "difference": "GD",
+    "points": "Pts",
+    "loading": "Loading league fixtures"
   }
 }

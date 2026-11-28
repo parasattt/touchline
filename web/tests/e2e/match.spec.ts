@@ -66,6 +66,8 @@ test("shows the exported forecast, recorded events and finished comparison", asy
 });
 
 test("uses the Kazakh forecast and unavailable labels", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/kk/matches/match-example-13");
   await expect(
     page.getByRole("region", { name: "Болжамның негізі" }),
@@ -73,6 +75,9 @@ test("uses the Kazakh forecast and unavailable labels", async ({ page }) => {
   await expect(
     page.getByRole("region", { name: "Күтілетін голдар" }),
   ).toContainText("Қолжетімсіз");
+  await expect(page.locator("time").first()).toBeVisible();
+  await page.getByRole("button", { name: "Түс режимін ауыстыру" }).click();
+  expect(errors).toEqual([]);
 });
 
 test("opens a scheduled match from the home-page preview", async ({ page }) => {

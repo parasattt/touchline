@@ -5,25 +5,41 @@ import { ClubBadge } from "@/components/club-badge";
 import { LocalKickoff } from "@/components/local-kickoff";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import {
+  archiveHref,
+  readArchiveWeek,
+  type ArchiveQuery,
+} from "@/lib/data/archive";
 import { isClubSlug } from "@/lib/data/paths";
 import { createExportStore, readAvailableExport } from "@/lib/data/server";
 
 export default async function ClubPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams: Promise<ArchiveQuery>;
 }) {
-  const { locale, slug } = await params;
+  const [{ locale, slug }, query] = await Promise.all([params, searchParams]);
   if (!hasLocale(routing.locales, locale) || !isClubSlug(slug)) notFound();
   setRequestLocale(locale);
 
   const store = createExportStore();
   const club = readAvailableExport(() => store.club(slug));
-  const profile =
+  const indexedProfile =
     club?.profile ??
     readAvailableExport(() => store.root("clubs-index"))?.clubs.find(
       (entry) => entry.slug === slug,
     );
+  const archive = indexedProfile ? null : readArchiveWeek(store, query);
+  const reference = archive?.matches
+    .flatMap(({ home, away }) => [home, away])
+    .find((entry) => entry.slug === slug);
+  const profile =
+    indexedProfile ??
+    (archive && reference
+      ? { ...reference, league: archive.competition_id }
+      : null);
   if (!profile) notFound();
 
   const [t, league, fixtureLabel] = await Promise.all([
@@ -39,11 +55,20 @@ export default async function ClubPage({
         <ClubBadge club={profile} decorative className="club-heading-badge" />
         <div>
           <Link
-            href={`/leagues/${profile.league}`}
+            href={
+              archive
+                ? archiveHref(`/leagues/${profile.league}`, archive)
+                : `/leagues/${profile.league}`
+            }
             className="text-sm text-primary hover:underline"
           >
             {league(profile.league)}
           </Link>
+          {club && (
+            <span className="ms-2 text-sm text-muted-foreground">
+              {club.season.replace("-", "/")}
+            </span>
+          )}
           <h1>{profile.name}</h1>
         </div>
       </header>

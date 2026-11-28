@@ -19,6 +19,7 @@ for (const { name, width, height } of [
     await page.screenshot({
       path: testInfo.outputPath(`${name}-dark.png`),
       fullPage: true,
+      caret: "initial",
     });
 
     await page.getByRole("button", { name: "Switch color theme" }).click();
@@ -26,6 +27,7 @@ for (const { name, width, height } of [
     await page.screenshot({
       path: testInfo.outputPath(`${name}-light.png`),
       fullPage: true,
+      caret: "initial",
     });
     await page.getByRole("link", { name: "Қазақша" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "kk");
