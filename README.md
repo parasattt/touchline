@@ -2,7 +2,7 @@
 
 An editorial, fast, public read-only football match-prediction platform for Europe's top 5 domestic leagues (**Premier League**, **La Liga**, **Bundesliga**, **Serie A**, **Ligue 1**), combining a calibrated statistical baseline (Dixon-Coles / bivariate Poisson + Elo) with strictly validated server-side LLM match narratives in **English**, **Kazakh**, and **Russian**.
 
-> **Status:** Phase 0 (Reconnaissance) complete. See [`docs/data-sources.md`](docs/data-sources.md) for live 2026/27 probe findings and [`AGENTS.md`](AGENTS.md) for engineering rules.
+> **Status:** Phase 1 (ETL, SQLite warehouse, canonical entity reconciliation, Tier 1+2 Elo, inferred availability, and v1 static exports) complete on `ag/phase-1-etl`; export contracts v1 merged in [`contracts/`](contracts/). See [`docs/data-sources.md`](docs/data-sources.md), [`docs/reconciliation-report.md`](docs/reconciliation-report.md), and [`docs/COORDINATION.md`](docs/COORDINATION.md).
 
 ## Repository Structure
 
@@ -20,20 +20,23 @@ touchline/
 └── web/                   # Next.js (App Router) + TypeScript + Tailwind + next-intl (Phase 4)
 ```
 
-## Quick Start (Phase 0 Recon)
+## Quick Start (ETL Pipeline & Contract Validation)
 
 ```bash
 cp .env.example .env
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -e "./etl[dev]"
 
-# Run all data-source probes
-PYTHONPATH=. .venv/bin/python -m etl.probes.run_all_probes
+# Run the Phase 1 ETL pipeline (idempotent & resumable; writes SQLite + data/exports/)
+PYTHONPATH=etl/src .venv/bin/python -m touchline.pipeline --espn-seasons 2026-27
 
-# Lint, typecheck, and test
-.venv/bin/ruff check etl
-.venv/bin/mypy etl
-.venv/bin/pytest etl
+# Optional: full 4-season deep ESPN match-summary backfill (2023-24 through 2026-27)
+PYTHONPATH=etl/src .venv/bin/python -m touchline.pipeline --espn-seasons 2023-24,2024-25,2025-26,2026-27
+
+# Lint, typecheck, and test (including JSON Schema Draft 2020-12 contract validation)
+.venv/bin/ruff check --config etl/pyproject.toml etl
+.venv/bin/mypy --config-file etl/pyproject.toml etl
+PYTHONPATH=etl/src:. .venv/bin/pytest -v etl/tests
 ```
 
 ## Data Sources
