@@ -7,7 +7,7 @@ The frontend uses Next.js App Router, strict TypeScript, Tailwind, shadcn/ui pri
 Use Node.js 22.18 or later. Run the following from `web/`.
 
 ```sh
-npm install
+npm ci
 npm run dev
 npm run format:check
 npm run lint
