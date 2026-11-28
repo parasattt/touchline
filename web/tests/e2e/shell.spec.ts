@@ -12,6 +12,7 @@ for (const { name, width, height } of [
     await expect(page).toHaveURL(/\/en$/);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(page.getByText("SAMPLE DATA", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "European league football",
     );
@@ -35,6 +36,7 @@ for (const { name, width, height } of [
 
     await page.getByRole("link", { name: "Русский" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+    await expect(page.getByText("SAMPLE DATA", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Футбол европейских лиг",
     );

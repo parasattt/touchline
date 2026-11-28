@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { ThemeToggle, TouchlineTheme } from "@/components/theme";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import { resolveDataSource } from "@/lib/data/source";
 import { editorial, ui, uiCyrillic, uiCyrillicExtended } from "./fonts";
 import "../globals.css";
 
@@ -35,6 +36,8 @@ export default async function LocaleLayout({
 
   setRequestLocale(locale);
   const t = await getTranslations({ locale, namespace: "Shell" });
+  const showSampleBanner =
+    process.env.NODE_ENV !== "production" && resolveDataSource().sample;
 
   return (
     <html lang={locale} suppressHydrationWarning>
@@ -51,6 +54,14 @@ export default async function LocaleLayout({
             <a className="skip-link" href="#main-content">
               {t("skip")}
             </a>
+            {showSampleBanner && (
+              <p
+                lang="en"
+                className="bg-amber-300 px-5 py-2 text-center text-sm font-bold tracking-wide text-amber-950"
+              >
+                SAMPLE DATA
+              </p>
+            )}
             <header className="site-header">
               <div className="site-width flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
                 <Link href="/" className="brand" aria-label="Touchline">

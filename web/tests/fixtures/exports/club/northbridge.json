@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "profile": {
+    "id": "club-northbridge",
+    "slug": "northbridge",
+    "name": "Northbridge FC",
+    "short_name": "Northbridge",
+    "primary_color": "#31569A",
+    "league": "PL",
+    "aliases": ["NFC"]
+  },
+  "season": "2026-2027",
+  "standing": {
+    "as_of": "2026-11-29T08:00:00Z",
+    "rank": 5,
+    "played": 13,
+    "wins": 6,
+    "draws": 4,
+    "losses": 3,
+    "goals_for": 19,
+    "goals_against": 13,
+    "points": 22
+  },
+  "last_5_form": ["W"],
+  "next_fixtures": [
+    {
+      "fixture": {
+        "id": "match-example-14",
+        "competition_id": "PL",
+        "competition_type": "league",
+        "season": "2026-2027",
+        "matchweek": 14,
+        "status": "scheduled",
+        "kickoff_utc": "2026-12-02T20:00:00Z",
+        "venue": "Harbour Park",
+        "home": {
+          "id": "club-harbour",
+          "slug": "harbour-athletic",
+          "name": "Harbour Athletic",
+          "short_name": "Harbour",
+          "primary_color": "#A93947"
+        },
+        "away": {
+          "id": "club-northbridge",
+          "slug": "northbridge",
+          "name": "Northbridge FC",
+          "short_name": "Northbridge",
+          "primary_color": "#31569A"
+        },
+        "result": null
+      },
+      "prediction_preview": null
+    }
+  ],
+  "recent_results": [
+    {
+      "id": "match-example-13",
+      "competition_id": "PL",
+      "competition_type": "league",
+      "season": "2026-2027",
+      "matchweek": 13,
+      "status": "finished",
+      "kickoff_utc": "2026-11-28T15:00:00Z",
+      "venue": "Northbridge Ground",
+      "home": {
+        "id": "club-northbridge",
+        "slug": "northbridge",
+        "name": "Northbridge FC",
+        "short_name": "Northbridge",
+        "primary_color": "#31569A"
+      },
+      "away": {
+        "id": "club-harbour",
+        "slug": "harbour-athletic",
+        "name": "Harbour Athletic",
+        "short_name": "Harbour",
+        "primary_color": "#A93947"
+      },
+      "result": {
+        "home": 2,
+        "away": 1
+      }
+    }
+  ]
+}

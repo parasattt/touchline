@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-29T08:00:00Z",
+  "evaluated_count": 1,
+  "outcome_hit_rate": 1,
+  "exact_score_hits": 1,
+  "rps": 0.12125,
+  "brier": 0.305,
+  "evaluated_predictions": [
+    {
+      "match_id": "match-example-13",
+      "competition_id": "PL",
+      "season": "2026-2027",
+      "prediction_generated_at": "2026-11-24T08:00:00Z",
+      "predicted_score": {
+        "home": 2,
+        "away": 1
+      },
+      "actual_score": {
+        "home": 2,
+        "away": 1
+      },
+      "probabilities": {
+        "home_win": 0.55,
+        "draw": 0.25,
+        "away_win": 0.2
+      },
+      "outcome_hit": true,
+      "exact_score_hit": true,
+      "rps": 0.12125,
+      "brier": 0.305,
+      "evaluated_at": "2026-11-29T08:00:00Z"
+    }
+  ]
+}

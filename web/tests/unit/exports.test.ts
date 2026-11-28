@@ -4,12 +4,17 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  assertProductionDataSource,
+  resolveDataSource,
+} from "../../src/lib/data/source";
 import { createExportStore } from "../../src/lib/data/store";
 
 const schemaDir = fileURLToPath(
@@ -114,5 +119,25 @@ describe("Touchline exports", () => {
     match.prediction.probabilities.draw = 0.2;
     writeFileSync(join(dataDir, examples.match), JSON.stringify(match));
     expect(() => store.validateAll()).toThrow(/probabilities must sum to 1/);
+  });
+
+  it("validates the checked-in sample exports", () => {
+    const fixtureDir = fileURLToPath(
+      new URL("../fixtures/exports/", import.meta.url),
+    );
+    expect(resolveDataSource(fixtureDir).sample).toBe(true);
+    expect(
+      createExportStore({ dataDir: fixtureDir, schemaDir }).validateAll(),
+    ).toEqual(store.validateAll());
+  });
+
+  it("rejects marked exports in production, including through symlinks", () => {
+    expect(resolveDataSource(dataDir).sample).toBe(false);
+    writeFileSync(join(dataDir, ".sample-data"), "SAMPLE DATA");
+    const alias = join(dataDir, "alias");
+    symlinkSync(dataDir, alias, "dir");
+    expect(() => assertProductionDataSource(resolveDataSource(alias))).toThrow(
+      /SAMPLE DATA is forbidden in production/,
+    );
   });
 });

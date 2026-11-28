@@ -16,6 +16,7 @@ import {
   type RootKind,
 } from "./paths.ts";
 import type { ExportData, ExportKind, LeagueCode } from "./types.ts";
+import { assertProductionDataSource, resolveDataSource } from "./source.ts";
 
 type Options = { dataDir?: string; schemaDir?: string };
 
@@ -66,9 +67,9 @@ function compileContracts(schemaDir: string) {
 }
 
 export function createExportStore(options: Options = {}) {
-  const dataDir = resolve(
-    options.dataDir ?? process.env.TOUCHLINE_DATA_DIR ?? "../data/exports",
-  );
+  const source = resolveDataSource(options.dataDir);
+  if (process.env.NODE_ENV === "production") assertProductionDataSource(source);
+  const dataDir = source.directory;
   const schemaDir = resolve(options.schemaDir ?? "../contracts");
   const validators: { [K in ExportKind]: ValidateFunction<ExportData[K]> } =
     compileContracts(schemaDir);
