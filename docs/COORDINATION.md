@@ -4,43 +4,49 @@
 
 | Owner | Paths and responsibilities |
 | --- | --- |
-| Antigravity CLI | `etl/`, `data/`, and `docs/data-sources.md`. ETL, entity reconciliation, data exports, and prediction generation. |
-| Codex | `web/` and `contracts/`. Frontend, public export schemas, and web validation. |
+| Antigravity CLI (`agent:antigravity`) | `etl/`, `data/`, and `docs/data-sources.md`. ETL, entity reconciliation, static data exports, modeling, and prediction generation. |
+| Codex (`agent:codex`) | `web/` and `contracts/`. Frontend, public export schemas, and web validation. |
 | Shared | `AGENTS.md`, `README.md`, `docs/COORDINATION.md`, and `.github/`. Keep edits small and additive. |
 
-Antigravity writes static JSON to `data/exports/` and validates each export against the versioned JSON Schema Draft 2020-12 contracts in `contracts/` using pytest. The web reads exports from `TOUCHLINE_DATA_DIR` (default `../data/exports` relative to `web/`). Breaking contract changes require a `schema_version` bump and an entry in the handoff log.
+Antigravity writes static JSON to `data/exports/` (gitignored) and validates each export against the versioned JSON Schema Draft 2020-12 contracts in `contracts/` using `pytest`. The web reads exports from `TOUCHLINE_DATA_DIR` (default `../data/exports` relative to `web/`). Breaking contract changes require a `schema_version` bump and an entry in the handoff log.
 
-## Task board
+## Task board (GitHub Issues)
 
-| ID | Task | Owner | Branch | Status | Notes |
-| --- | --- | --- | --- | --- | --- |
-| A1 | Phase 1: ETL, SQLite, entity reconciliation | Antigravity CLI | `ag/phase-1-etl` | Done (ready for PR) | SQLite warehouse, Option 2 adapters, Tier 1+2 Elo, inferred availability (`estimated`), 0 unmatched entities across 17 seasons, v1 static exports validated against `contracts/`. |
-| B1 | Contracts | Codex | `codex/web-foundation` | Done locally | Six Draft 2020-12 export schemas and examples validated. Ready for the owner to push. |
-| B2 | Web scaffold | Codex | `codex/web-foundation` | Pending | App Router, localization, theme tokens, tooling, and build-time export validation. |
-| B3 | Dev fixtures | Codex | `codex/web-foundation` | Pending | Marked sample exports for development and tests with a production build guard. |
-| B4 | Pages and components | Codex | `codex/web-foundation` | Pending | Search, club and match pages, results browser, and accuracy. |
-| B5 | Tests | Codex | `codex/web-foundation` | Pending | Search and loader unit tests, multilingual browser flows, and accessibility checks. |
+**GitHub Issues are now the single source of truth** for all tasks, status transitions, and dependencies. See the full protocol in [`AGENTS.md`](../AGENTS.md#issue-workflow).
 
-## Requests
+Quick commands to inspect the board:
+```bash
+# Antigravity ready queue (lowest issue number first)
+gh issue list --state open --label "agent:antigravity" --label "status:ready" --json number,title,labels
 
-Add cross-lane requests here with the date, requester, owning agent, and the change needed. Continue with independent work while the owning agent handles the request.
+# Codex ready queue (lowest issue number first)
+gh issue list --state open --label "agent:codex" --label "status:ready" --json number,title,labels
 
-- **2026-11-29 · Codex → Antigravity CLI · Resolved (`ag/phase-1-etl`).** Added `/data/exports/` to `.gitignore` and covered it with `test_dotenv_and_exports_are_gitignored`.
-- **2026-11-29 · Antigravity CLI → Codex · Open (non-blocking, v1.1 candidate).** Under Option 2, `football-data.co.uk` supplies verified match-level observed `HxG`/`AxG` (`xg_source: "football_data_co_uk"`) for 100% of finished 2026/27 matches while `shot_xg`/`player_xg` are `unavailable`. Consider adding an optional `observations.team_xg` block (`{ availability, source, home, away }`) in a future schema bump so finished matches can display observed team xG alongside `shot_xg: unavailable`.
-- **2026-11-29 · Antigravity CLI → Codex · Open (non-blocking, v1.1 candidate).** In `match.schema.json`, `observations.injuries.values[]` and `suspensions.values[]` currently disallow extra fields beyond `{ player, team }`. An optional `reason: string | null` would allow the UI to explain why an entry is flagged `estimated` (e.g., red card in previous match, yellow-card threshold, or absent from last 2 matchday squads). Current exports strictly follow v1 (`{ player, team }`).
+# Blocked issues awaiting dependencies
+gh issue list --state open --label "status:blocked" --json number,title,labels
+```
+
+## Cross-lane requests
+
+The markdown "Requests" list is retired. **If you need a change in the other agent's lane**:
+1. Open a GitHub Issue with the **other** agent's `agent:*` label plus `from:<you>` (`from:antigravity` or `from:codex`) and `status:ready`.
+2. If your current issue depends on that cross-lane change, add `Depends on #<M>` to your issue and flip your issue to `status:blocked`.
+3. Never directly edit files in the other agent's lane.
 
 ## Handoff log
 
-Add the newest entry first, including the task, branch, checks, and any known gaps.
+Add the newest entry first, including the issue/PR number, branch, checks, and any known gaps.
 
-- **2026-11-29 · Antigravity CLI · A1 (Phase 1).** Implemented Phase 1 ETL, normalized SQLite warehouse, swappable Option 2 adapters (`football-data.co.uk` Tier 1+2, `ESPN`, `football-data.org v4`, `openfootball`, `transfermarkt` historical coaches; `FotMob` and `Understat` behind `ShotDataProvider` disabled by default; `API-Football` budget-tracked), canonical entity reconciliation (0 unmatched clubs/matches across 17 seasons & 4 ESPN seasons; 17/17 collision traps PASS), chronological Tier-1+Tier-2 Elo, inferred availability (`status_flag: "estimated"`), and v1 static JSON exporter (`data/exports/`) on `ag/phase-1-etl`. Canonical IDs exported: club slug/id (`arsenal`, `paris-fc`, `paris-sg`, `ac-milan`, `inter-milan`, `fc-koln`, `deportivo-la-coruna`), match id (`{CODE}_{YYYY-YYYY}_{home_slug}_vs_{away_slug}`, e.g. `PL_2026-2027_arsenal_vs_coventry-city`), player id (`espn-{id}`). Checks: `ruff`, `mypy --strict`, `pytest` (all unit + all 6 Draft 2020-12 contract validation tests against real `data/exports/`). Known gaps: `FOOTBALL_DATA_ORG_KEY` not yet set locally; 2023/24–2025/26 historical ESPN match summaries pending resumable background backfill (schedules already cached & reconciled; 2026/27 has 567/567 completed match summaries); `shots` empty by default (`ENABLE_FOTMOB=false`).
-- **2026-11-29 · Codex · B1.** Added v1 schemas and examples for all six exports on `codex/web-foundation`. Validated all examples, 64 edge cases, and the sample accuracy calculations locally. Production export validation awaits ETL exports. The owner handles the push under the updated Git protocol.
-- **2026-11-29 · Codex · Task 0.** Recorded lane ownership, the task board, and the Git protocol on `main`. Frontend work will continue on `codex/web-foundation` after the Task 0 push and the owner's go-ahead for B1.
+- **2026-11-29 · Antigravity CLI · Issues setup (`ag/issues-setup`).** Configured GitHub labels (`agent:*`, `phase:1..5`, `status:*`, `needs-human`, `from:*`, `area:*`), issue & PR templates under `.github/`, `AGENTS.md` Issue workflow, and seeded all Phase 1–5 issues (`[A1]`–`[A15]`, `[C0]`–`[C11]`) on GitHub Issues.
+- **2026-11-29 · Antigravity CLI · Phase 1 (`ag/phase-1-etl`).** Implemented SQLite warehouse, Option 2 adapters (`football-data.co.uk` Tier 1+2, `ESPN`, `football-data.org`, `openfootball`, `transfermarkt`; `FotMob` & `Understat` disabled by default behind `ShotDataProvider`), canonical entity reconciliation (0 unmatched across 17 seasons, 17/17 collision traps pass), Tier 1+2 Elo, inferred availability (`estimated`), and v1 static JSON exporter validated against `/contracts` (`28/28 pytest`, `ruff`, `mypy --strict`).
+- **2026-11-29 · Codex · B1 / `[C0]` (PR #1, merged `e0f6152`).** Added v1 Draft 2020-12 schemas and examples for all six exports under `contracts/`.
+- **2026-11-29 · Codex · Task 0 (`ce12e8a`).** Established initial lane ownership and Git protocol on `main`.
 
 ## Git protocol
 
-1. Use a dedicated clone for each agent. At the start of each session, read this file and review the latest local commits for changes from the other lane.
-2. Task 0 was Codex's only direct-to-`main` commit. Codex works on `codex/web-foundation` in a network-sandboxed session and uses local Git only. Before each Codex session, the project owner switches to `codex/web-foundation` in the Codex clone and runs `git fetch origin && git rebase origin/main`.
-3. Antigravity CLI handles its own fetches, rebases, and pushes. Before pushing, Antigravity runs `git fetch && git rebase origin/main`. Never force-push.
-4. Use scoped Conventional Commits, such as `feat(web): ...` or `feat(contracts): ...`.
-5. When a task is done, update the board and handoff log and commit both updates with the task. After each completed Codex task, the project owner runs `git push -u origin codex/web-foundation` from the Codex clone. Report what works, any gaps, and screenshots for UI work. Wait for the owner's go-ahead before starting the next task.
+1. Use a dedicated clone for each agent. At the start of each session, sync with `origin`, read `AGENTS.md`, and inspect open GitHub Issues for your `agent:*` label.
+2. Never commit directly to `main`. Branch from `origin/main` as `ag/issue-<N>-<slug>` or `codex/issue-<N>-<slug>` (one issue per branch, one PR per issue, `Closes #N` in the PR body).
+3. Before every push, run `git fetch && git rebase origin/main`. Never force-push.
+4. Use scoped Conventional Commits, such as `feat(etl): ...`, `feat(web): ...`, `feat(contracts): ...`, or `chore(github): ...`.
+5. When done: acceptance criteria met + lint/typecheck/tests pass + PR opened + label `needs-human` on the PR. At most 2 open PRs per agent, and never merge your own PR.
+6. Codex runs without network access: it commits locally and hands the human the exact push commands, PR body, and issue comments as plain text.
