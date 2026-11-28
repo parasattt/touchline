@@ -34,4 +34,18 @@ These engineering rules govern all code, data pipelines, models, tests, and docu
 
 ## Multi-agent protocol
 
-Work in separate clones and follow the lane ownership, task board, and Git protocol in [`docs/COORDINATION.md`](docs/COORDINATION.md). Use its Requests section for changes needed in another agent's lane and its Handoff log for completed work.
+Work in separate clones and follow the lane ownership, Git protocol, and GitHub Issues workflow below and in [`docs/COORDINATION.md`](docs/COORDINATION.md).
+
+## Issue workflow
+
+- **Source of truth**: GitHub Issues are the source of truth for all tasks. Each issue has **exactly one** `agent:*` label (`agent:antigravity` or `agent:codex`).
+- **Session start**: Sync with `origin`, read `AGENTS.md`, and list open issues with your `agent:*` label and `status:ready`, ordered by issue ID. If an issue's `"Depends on"` issues are all closed (and merged to `main`), flip it from `status:blocked` to `status:ready`. Take the lowest ready issue. If none are ready, report and stop.
+- **Claim**: Comment `claimed` on the issue and switch its label from `status:ready` to `status:in-progress`.
+- **Branch & PR**: Work on `ag/issue-<N>-<slug>` (Antigravity) or `codex/issue-<N>-<slug>` (Codex). Work one issue at a time, open one PR per issue, and include `Closes #N` in the PR body.
+- **Lane boundaries & cross-lane requests**: Stay strictly in your lane:
+  - **Antigravity**: `/etl`, `/data`, `docs/data-sources.md` (and ETL/model/export docs).
+  - **Codex**: `/web`, `/contracts`.
+  - If you need a change in the other lane, open a GitHub Issue with the **other** agent's `agent:*` label plus `from:<you>` (`from:antigravity` or `from:codex`), and mark your own issue `status:blocked` if it depends on that change.
+- **Done**: Acceptance criteria met + lint/typecheck/tests pass + PR opened + label `needs-human` applied to the PR. You may then take the next `status:ready` issue **only** if it does not depend on unmerged work, with **at most 2 open PRs per agent**. **Never merge your own PR.**
+- **Human-gated issues**: For issues labelled `needs-human`, stop and ask the human before implementing.
+- **Offline agent (Codex)**: Codex runs without network access; it commits locally on `codex/issue-<N>-<slug>` and hands the human the exact push commands, PR body, and issue comments as plain text.
