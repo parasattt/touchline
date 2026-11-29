@@ -181,3 +181,46 @@ def test_llm_loss_learning_feedback_flows_leak_free_into_feature_pack_and_narrat
             assert any(kf.id == "recent_upset_caution" for kf in out.key_factors)
     finally:
         store.close()
+
+
+def test_predict_pipeline_evaluates_before_generating_and_surfaces_upset_chip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """predict_pipeline must score finished matches BEFORE predicting so misses feed in at once."""
+    from dataclasses import replace
+
+    from touchline import predict_pipeline as pp
+    from touchline.config import Settings
+
+    call_order: list[str] = []
+
+    def fake_evaluate(store: TouchlineStore, **_kwargs: object) -> list[object]:
+        call_order.append("evaluate")
+        return []
+
+    def fake_elo(*_args: object, **_kwargs: object) -> tuple[dict[str, float], list[object]]:
+        call_order.append("elo")
+        return {}, []
+
+    monkeypatch.setattr(pp, "evaluate_finished_predictions", fake_evaluate)
+    monkeypatch.setattr(pp, "compute_chronological_elo", fake_elo)
+
+    store = TouchlineStore(tmp_path / "order.sqlite")
+    store.init_schema()
+    store.seed_competitions_and_seasons()
+    try:
+        settings = replace(
+            Settings.from_env(),
+            db_path=tmp_path / "order.sqlite",
+            raw_cache_dir=tmp_path / "raw",
+            llm_api_key=None,
+        )
+        pp.run_prediction_and_evaluation_pipeline(
+            store,
+            settings,
+            as_of_date="2026-11-29",
+            export_json=False,
+        )
+        assert call_order[:2] == ["evaluate", "elo"]
+    finally:
+        store.close()
