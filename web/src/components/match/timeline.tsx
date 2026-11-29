@@ -13,13 +13,16 @@ type Marker = {
 export async function MatchTimeline({
   match,
   locale,
+  showUnvalidatedScorers,
 }: {
   match: Match;
   locale: string;
+  showUnvalidatedScorers: boolean;
 }) {
-  const [t, f] = await Promise.all([
+  const [t, f, model] = await Promise.all([
     getTranslations({ locale, namespace: "Match" }),
     getTranslations({ locale, namespace: "Fixture" }),
+    getTranslations({ locale, namespace: "Model" }),
   ]);
   const format = new Intl.NumberFormat(locale);
   const missing = f("unavailable");
@@ -45,7 +48,11 @@ export async function MatchTimeline({
     }
   }
 
-  function timeline(title: string, markers: Marker[] | null, partial = false) {
+  function timeline(
+    title: string,
+    markers: Marker[] | null,
+    coverage?: string,
+  ) {
     const sorted = markers?.toSorted(
       (a, b) =>
         a.minute - b.minute || (a.added_time ?? 0) - (b.added_time ?? 0),
@@ -53,8 +60,8 @@ export async function MatchTimeline({
     return (
       <div className="score-panel">
         <h3 className="font-semibold">{title}</h3>
-        {partial && (
-          <p className="text-sm text-muted-foreground">{t("partial")}</p>
+        {coverage && (
+          <p className="text-sm text-muted-foreground">{coverage}</p>
         )}
         {sorted?.length ? (
           <>
@@ -121,9 +128,13 @@ export async function MatchTimeline({
         {timeline(
           t("recordedEvents"),
           recorded,
-          match.events.availability === "partial",
+          match.events.availability === "partial" ? t("partial") : undefined,
         )}
-        {timeline(t("predictedGoals"), forecast)}
+        {timeline(
+          t("predictedGoals"),
+          forecast,
+          showUnvalidatedScorers ? model("illustrative") : undefined,
+        )}
       </div>
     </section>
   );

@@ -19,6 +19,7 @@ import {
   readAvailableExport,
   type Match,
 } from "@/lib/data/server";
+import { getMatchFraming } from "@/lib/match-framing";
 
 export default async function MatchPage({
   params,
@@ -56,14 +57,22 @@ export default async function MatchPage({
       : null);
   if (!match) notFound();
   const meta = readAvailableExport(() => store.root("meta"));
-  const [t, f, league] = await Promise.all([
+  const [t, f, league, framingCopy] = await Promise.all([
     getTranslations({ locale, namespace: "Match" }),
     getTranslations({ locale, namespace: "Fixture" }),
     getTranslations({ locale, namespace: "Leagues" }),
+    getTranslations({ locale, namespace: "Model" }),
   ]);
   const prediction = match.prediction;
+  const card = prediction
+    ? readAvailableExport(() => store.root("model-card"))
+    : null;
+  const framing = getMatchFraming(prediction, card, locale);
   const score = match.result ?? prediction?.predicted_score;
-  const percentages = new Intl.NumberFormat(locale, { style: "percent" });
+  const percentages = new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
   const outcome = prediction
     ? [
@@ -155,13 +164,6 @@ export default async function MatchPage({
             </span>
           )}
           <span>{match.venue ?? `${f("venue")} · ${f("unavailable")}`}</span>
-          {prediction && (
-            <span className="match-chip">
-              {t("confidence", {
-                value: percentages.format(prediction.confidence),
-              })}
-            </span>
-          )}
         </div>
         <dl className="match-freshness">
           <div>
@@ -190,6 +192,53 @@ export default async function MatchPage({
           </div>
         </dl>
       </header>
+
+      {prediction && (
+        <section className="detail-section" aria-labelledby="match-reliability">
+          <h2 id="match-reliability">{framingCopy("reliability")}</h2>
+          <div className="score-panel space-y-3">
+            <dl className="match-outcomes">
+              <div>
+                <dt>{framingCopy("confidenceTier")}</dt>
+                <dd className="match-chip">
+                  {framing.tier
+                    ? framingCopy(`tier.${framing.tier}`)
+                    : f("unavailable")}
+                </dd>
+              </div>
+              <div>
+                <dt>{framingCopy("likelyScore")}</dt>
+                <dd>
+                  {number.format(prediction.predicted_score.home)}–
+                  {number.format(prediction.predicted_score.away)}
+                  {" · "}
+                  {framing.exactScoreProbability === undefined
+                    ? f("unavailable")
+                    : framingCopy("chance", {
+                        percent: percentages.format(
+                          framing.exactScoreProbability,
+                        ),
+                      })}
+                </dd>
+              </div>
+            </dl>
+            <p className="text-sm text-muted-foreground">
+              {framing.backtest
+                ? framingCopy("reliabilityRate", {
+                    percent: percentages.format(framing.backtest.rate),
+                    count: framing.backtest.n,
+                  })
+                : framingCopy("reliabilityUnavailable")}
+            </p>
+            <Link
+              href="/about-the-model"
+              className="text-sm text-primary hover:underline"
+            >
+              {framingCopy("title")}
+            </Link>
+          </div>
+        </section>
+      )}
 
       <section className="detail-section" aria-labelledby="match-probabilities">
         <h2 id="match-probabilities">{t("probabilities")}</h2>
@@ -264,6 +313,9 @@ export default async function MatchPage({
       <section className="detail-section" aria-labelledby="match-why">
         <h2 id="match-why">{t("why")}</h2>
         <div className="score-panel">
+          {framing.usesTemplate && (
+            <p className="match-chip mb-3">{framingCopy("template")}</p>
+          )}
           <p className={why ? "match-why" : "empty-detail"}>
             {why ?? f("unavailable")}
           </p>
@@ -279,7 +331,11 @@ export default async function MatchPage({
         </div>
       </section>
       <MatchLineups match={match} locale={locale} />
-      <MatchTimeline match={match} locale={locale} />
+      <MatchTimeline
+        match={match}
+        locale={locale}
+        showUnvalidatedScorers={framing.showUnvalidatedScorers}
+      />
       <MatchMetrics match={match} locale={locale} />
     </article>
   );

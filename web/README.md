@@ -26,7 +26,7 @@ TOUCHLINE_DATA_DIR=tests/fixtures/exports npm run dev
 
 Playwright starts its own development server using these exports. Keep the `.sample-data` marker if you copy the fixture directory. Production builds and servers reject marked data directories.
 
-The localized Playwright flow checks search, club, match, history, and accuracy in English, Kazakh, and Russian. Axe checks each view for serious and critical violations. The focused tests also exercise local kickoff times, theme switching, source attribution, and missing data.
+The localized Playwright flow checks search, club, match, history, accuracy, and About the model in English, Kazakh, and Russian. Axe checks each view for serious and critical violations. The focused tests also exercise local kickoff times, theme switching, source attribution, and missing data.
 
 ## Web CI
 

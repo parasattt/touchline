@@ -35,7 +35,10 @@ export default async function LocaleLayout({
   if (!hasLocale(routing.locales, locale)) notFound();
 
   setRequestLocale(locale);
-  const t = await getTranslations({ locale, namespace: "Shell" });
+  const [t, model] = await Promise.all([
+    getTranslations({ locale, namespace: "Shell" }),
+    getTranslations({ locale, namespace: "Model" }),
+  ]);
   const showSampleBanner =
     process.env.NODE_ENV !== "production" && resolveDataSource().sample;
 
@@ -101,9 +104,14 @@ export default async function LocaleLayout({
                   <p>{t("disclaimer")}</p>
                   <p className="mt-2">{t("sources")}</p>
                 </div>
-                <Link href="/accuracy" className="text-primary hover:underline">
-                  {t("accuracy")}
-                </Link>
+                <div className="flex flex-wrap gap-x-4 gap-y-2 text-primary">
+                  <Link href="/accuracy" className="hover:underline">
+                    {t("accuracy")}
+                  </Link>
+                  <Link href="/about-the-model" className="hover:underline">
+                    {model("title")}
+                  </Link>
+                </div>
               </div>
             </footer>
           </TouchlineTheme>
