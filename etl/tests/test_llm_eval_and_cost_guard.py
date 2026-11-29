@@ -36,7 +36,11 @@ from touchline.models.feature_pack import (
 )
 from touchline.models.form_rating import AppearanceRecord, compute_form_ratings
 from touchline.models.metrics import OutcomeProbs
-from touchline.predict_pipeline import emit_step_summary_and_warnings
+from touchline.predict_pipeline import (
+    collect_upcoming_fixtures_chronological,
+    emit_step_summary_and_warnings,
+    run_prediction_and_evaluation_pipeline,
+)
 from touchline.reconciliation.matcher import EntityReconciler
 
 
@@ -729,3 +733,497 @@ def test_default_llm_model_and_env_override(monkeypatch: Any) -> None:
     s_anthropic = Settings.from_env()
     assert s_anthropic.llm_provider == "anthropic"
     assert s_anthropic.llm_model == "claude-haiku-4-5"
+
+
+def test_settings_llm_max_calls_per_run_env_parsing(monkeypatch: Any) -> None:
+    """LLM_MAX_CALLS_PER_RUN parses empty->None, non-negative int, and rejects negative values."""
+    import pytest
+    from touchline.config import Settings
+
+    monkeypatch.delenv("LLM_MAX_CALLS_PER_RUN", raising=False)
+    assert Settings.from_env().llm_max_calls_per_run is None
+
+    monkeypatch.setenv("LLM_MAX_CALLS_PER_RUN", "  ")
+    assert Settings.from_env().llm_max_calls_per_run is None
+
+    monkeypatch.setenv("LLM_MAX_CALLS_PER_RUN", "18")
+    assert Settings.from_env().llm_max_calls_per_run == 18
+
+    monkeypatch.setenv("LLM_MAX_CALLS_PER_RUN", "0")
+    assert Settings.from_env().llm_max_calls_per_run == 0
+
+    monkeypatch.setenv("LLM_MAX_CALLS_PER_RUN", "-5")
+    with pytest.raises(ValueError, match="LLM_MAX_CALLS_PER_RUN"):
+        Settings.from_env()
+
+
+def _seed_two_league_pipeline_store(tmp_path: Path) -> TouchlineStore:
+    """Seed a leak-free SQLite DB with 36 finished matches/league (PL + SA) and 4 upcoming."""
+    store = TouchlineStore(tmp_path / "budget_pipeline.sqlite")
+    store.init_schema()
+    EntityReconciler(store).seed_canonical_clubs()
+
+    pl_clubs = ["arsenal", "chelsea", "liverpool", "everton"]
+    sa_clubs = ["inter-milan", "ac-milan", "napoli", "as-roma"]
+
+    with store.transaction():
+        # Seed 36 finished historical matches per league across 2025-26 + early 2026-27
+        # so both leagues fit TouchlineDixonColesModel (>= 30 training matches) cleanly.
+        for comp_id, clubs in (
+            ("eng-premier-league", pl_clubs),
+            ("ita-serie-a", sa_clubs),
+        ):
+            idx = 0
+            for season_id, base_dt in (
+                ("2024-25", date(2024, 9, 1)),
+                ("2025-26", date(2025, 9, 1)),
+            ):
+                for h in clubs:
+                    for a in clubs:
+                        if h == a:
+                            continue
+                        dt = (base_dt + timedelta(days=7 * (idx % 12))).isoformat()
+                        mid = f"{comp_id}:{season_id}:{h}:vs:{a}"
+                        store.upsert_match(
+                            match_id=mid,
+                            competition_id=comp_id,
+                            competition_type="league",
+                            season_id=season_id,
+                            matchweek=(idx % 12) + 1,
+                            kickoff_utc=f"{dt}T15:00:00Z",
+                            match_date=dt,
+                            status="FINISHED",
+                            home_club_id=h,
+                            away_club_id=a,
+                            home_goals=2 if idx % 2 == 0 else 1,
+                            away_goals=1 if idx % 3 == 0 else 0,
+                            home_formation="4-2-3-1",
+                            away_formation="4-2-3-1",
+                        )
+                        idx += 1
+
+            # 12 finished 2026-27 matches + full 11-player appearances per club
+            cur_idx = 0
+            for h in clubs:
+                for a in clubs:
+                    if h == a:
+                        continue
+                    dt = (date(2026, 9, 1) + timedelta(days=7 * (cur_idx % 8))).isoformat()
+                    mid = f"{comp_id}:2026-27:{h}:vs:{a}"
+                    store.upsert_match(
+                        match_id=mid,
+                        competition_id=comp_id,
+                        competition_type="league",
+                        season_id="2026-27",
+                        matchweek=(cur_idx % 8) + 1,
+                        kickoff_utc=f"{dt}T15:00:00Z",
+                        match_date=dt,
+                        status="FINISHED",
+                        home_club_id=h,
+                        away_club_id=a,
+                        home_goals=2,
+                        away_goals=1,
+                        home_formation="4-2-3-1",
+                        away_formation="4-2-3-1",
+                    )
+                    for cid in (h, a):
+                        for slot_i, (pos, fp) in enumerate(
+                            [
+                                ("GK", 1),
+                                ("DF", 3),
+                                ("DF", 6),
+                                ("DF", 5),
+                                ("DF", 2),
+                                ("MF", 8),
+                                ("MF", 4),
+                                ("MF", 11),
+                                ("MF", 10),
+                                ("MF", 7),
+                                ("FW", 9),
+                            ]
+                        ):
+                            pid = f"{cid}-p{slot_i}"
+                            pname = f"{cid} Player {slot_i}"
+                            store.upsert_player(
+                                player_id=pid,
+                                canonical_name=pname,
+                                normalized_name=pname.lower(),
+                                current_club_id=cid,
+                                primary_position=pos,
+                            )
+                            store.upsert_appearance(
+                                match_id=mid,
+                                player_id=pid,
+                                club_id=cid,
+                                position=pos,
+                                formation_place=fp,
+                                started=True,
+                                in_squad=True,
+                                minute_in=0,
+                                minute_out=90,
+                                minutes_played=90,
+                                goals=1 if pos == "FW" else 0,
+                                assists=1 if fp == 10 else 0,
+                                shots=3 if pos == "FW" else 1,
+                                shots_on_target=2 if pos == "FW" else 0,
+                                yellow_cards=0,
+                                red_cards=0,
+                                fouls_committed=1,
+                                fouls_suffered=1,
+                                saves=2 if pos == "GK" else 0,
+                                goals_conceded=1 if pos == "GK" else 0,
+                                source="espn",
+                            )
+                    cur_idx += 1
+
+        # 4 upcoming fixtures deliberately interleaved across SA and PL so chronological order
+        # (SA #1 -> PL #2 -> SA #3 -> PL #4) differs from league-by-league (PL first) order!
+        upcoming_specs = [
+            (
+                "ita-serie-a:2026-27:as-roma:vs:napoli:mw13",
+                "ita-serie-a",
+                "2026-11-29",
+                "2026-11-29T11:30:00Z",
+                "as-roma",
+                "napoli",
+            ),
+            (
+                "eng-premier-league:2026-27:everton:vs:liverpool:mw12",
+                "eng-premier-league",
+                "2026-11-29",
+                "2026-11-29T12:00:00Z",
+                "everton",
+                "liverpool",
+            ),
+            (
+                "ita-serie-a:2026-27:inter-milan:vs:ac-milan:mw14",
+                "ita-serie-a",
+                "2026-12-05",
+                "2026-12-05T17:00:00Z",
+                "inter-milan",
+                "ac-milan",
+            ),
+            (
+                "eng-premier-league:2026-27:arsenal:vs:chelsea:mw13",
+                "eng-premier-league",
+                "2026-12-06",
+                "2026-12-06T16:30:00Z",
+                "arsenal",
+                "chelsea",
+            ),
+        ]
+        for mid, comp_id, m_date, ko_utc, h_id, a_id in upcoming_specs:
+            store.upsert_match(
+                match_id=mid,
+                competition_id=comp_id,
+                competition_type="league",
+                season_id="2026-27",
+                matchweek=13,
+                kickoff_utc=ko_utc,
+                match_date=m_date,
+                status="TIMED",
+                home_club_id=h_id,
+                away_club_id=a_id,
+                venue="Test Stadium",
+            )
+    return store
+
+
+def _make_valid_narrative_from_prompt(user_prompt: str) -> str:
+    """Build a strictly valid LLM JSON response directly from the grounded user_prompt."""
+    lang: Literal["en", "kk", "ru"] = "en"
+    if "(code: kk)" in user_prompt:
+        lang = "kk"
+    elif "(code: ru)" in user_prompt:
+        lang = "ru"
+    marker = "Grounded feature pack (use ONLY these facts):\n"
+    payload = json.loads(user_prompt.split(marker, 1)[1])
+    base = payload["baseline"]
+    probs = base["probabilities"]
+    h_pct = round(float(probs["home_win"]) * 100)
+    d_pct = round(float(probs["draw"]) * 100)
+    a_pct = round(float(probs["away_win"]) * 100)
+    scorers = [
+        {
+            "player_id": ev["player"]["id"],
+            "player_name": ev["player"]["name"],
+            "team": ev["team"],
+            "minute": ev["minute"],
+            "added_time": ev["added_time"],
+            "confidence": ev["confidence"],
+        }
+        for ev in payload["predicted_scorers"]
+    ]
+    why_by_lang = {
+        "en": (
+            f"Baseline estimates {h_pct}% home, {d_pct}% draw, and {a_pct}% away "
+            f"for {payload['home']['short_name']} vs {payload['away']['short_name']}; "
+            "projected scorers and minutes are an illustrative scenario."
+        ),
+        "kk": (
+            f"Базалық модель {payload['home']['short_name']} ({h_pct}%), тең ({d_pct}%) "
+            f"және {payload['away']['short_name']} ({a_pct}%) ықтималдығын көрсетеді; "
+            "гол соғушылар тізімі — иллюстративті сценарий."
+        ),
+        "ru": (
+            f"Базовая модель оценивает шансы как {h_pct}% / {d_pct}% / {a_pct}% "
+            f"для {payload['home']['short_name']} и {payload['away']['short_name']}; "
+            "авторы голов и минуты — иллюстративный сценарий."
+        ),
+    }
+    return json.dumps(
+        {
+            "predicted_score": base["predicted_score"],
+            "probabilities": probs,
+            "predicted_scorers": scorers,
+            "key_factors": [
+                {"id": "elo_gap", "label": "Elo rating gap"},
+                {"id": "home_venue", "label": "Home venue factor"},
+            ],
+            "why": why_by_lang[lang],
+        },
+        ensure_ascii=False,
+    )
+
+
+def test_predict_pipeline_nearest_first_budget_cache_and_llm_preservation(tmp_path: Path) -> None:
+    """[A24] Chronological ordering, --max-llm-calls budget, cache exclusion, LLM preservation."""
+    from touchline.config import Settings
+
+    store = _seed_two_league_pipeline_store(tmp_path)
+    try:
+        ordered = collect_upcoming_fixtures_chronological(
+            store,
+            competition_ids=["eng-premier-league", "ita-serie-a"],
+            season_id="2026-27",
+            as_of_date="2026-11-29",
+            horizon_days=18,
+        )
+        assert [f.match_id for f in ordered] == [
+            "ita-serie-a:2026-27:as-roma:vs:napoli:mw13",
+            "eng-premier-league:2026-27:everton:vs:liverpool:mw12",
+            "ita-serie-a:2026-27:inter-milan:vs:ac-milan:mw14",
+            "eng-premier-league:2026-27:arsenal:vs:chelsea:mw13",
+        ]
+
+        called_match_ids: list[str] = []
+
+        class _RecordingClient:
+            supports_response_schema = False
+
+            @property
+            def provider_name(self) -> str:
+                return "gemini"
+
+            @property
+            def model_name(self) -> str:
+                return "gemini-3.5-flash-lite"
+
+            @property
+            def is_configured(self) -> bool:
+                return True
+
+            def generate_json(
+                self,
+                *,
+                system_prompt: str,
+                user_prompt: str,
+                repair_turns: list[tuple[str, str]] | None = None,
+            ) -> str:
+                marker = "Grounded feature pack (use ONLY these facts):\n"
+                mid = str(json.loads(user_prompt.split(marker, 1)[1])["match"]["match_id"])
+                called_match_ids.append(mid)
+                return _make_valid_narrative_from_prompt(user_prompt)
+
+            def close(self) -> None:
+                pass
+
+        settings = Settings(
+            db_path=tmp_path / "budget_pipeline.sqlite",
+            raw_cache_dir=tmp_path / "raw",
+            user_agent="test",
+            football_data_org_key=None,
+            api_football_key=None,
+            enable_fotmob=False,
+            enable_understat=False,
+        )
+        summary_md = tmp_path / "step_summary.md"
+
+        # Run 1: Budget of 7 calls (not a multiple of 3!) across 4 matches x 3 langs:
+        # Must spend 6 calls on the 2 NEAREST matches across BOTH leagues (SA #1 then PL #2),
+        # never split match #3 half-LLM/half-template, and still write fallback for #3 and #4.
+        run1 = run_prediction_and_evaluation_pipeline(
+            store,
+            settings,
+            as_of_date="2026-11-29",
+            horizon_days=18,
+            max_llm_calls=7,
+            export_json=False,
+            now_utc=datetime(2026, 11, 28, 10, 0, tzinfo=UTC),
+            llm_client=_RecordingClient(),
+            step_summary_path=summary_md,
+            annotation_stream=io.StringIO(),
+        )
+        assert run1["predicted_matches"] == 4
+        assert run1["llm_calls_made"] == 6
+        assert run1["llm_generated"] == 6
+        assert run1["fallback_generated"] == 6
+        assert run1["budget_deferred_fallbacks"] == 6
+        assert run1["budget_exhausted"] == 1
+        assert run1["quota_exhausted"] == 0
+        # Nearest-first across leagues: SA match #1 (3 langs), then PL match #2 (3 langs)!
+        assert called_match_ids == [
+            "ita-serie-a:2026-27:as-roma:vs:napoli:mw13",
+            "ita-serie-a:2026-27:as-roma:vs:napoli:mw13",
+            "ita-serie-a:2026-27:as-roma:vs:napoli:mw13",
+            "eng-premier-league:2026-27:everton:vs:liverpool:mw12",
+            "eng-premier-league:2026-27:everton:vs:liverpool:mw12",
+            "eng-premier-league:2026-27:everton:vs:liverpool:mw12",
+        ]
+        summary_text = summary_md.read_text(encoding="utf-8")
+        assert "6 / 7 (reached)" in summary_text
+        assert "| Budget/horizon-capped fallbacks | 6 |" in summary_text
+
+        # Run 2: Next-day run with fresh budget=6 -> cached LLM matches (#1, #2) are SQLite
+        # cache hits consuming 0 budget, while cached template fallbacks (#3, #4) upgrade to LLM!
+        called_match_ids.clear()
+        run2 = run_prediction_and_evaluation_pipeline(
+            store,
+            settings,
+            as_of_date="2026-11-29",
+            horizon_days=18,
+            max_llm_calls=6,
+            export_json=False,
+            now_utc=datetime(2026, 11, 28, 10, 0, tzinfo=UTC),
+            llm_client=_RecordingClient(),
+            annotation_stream=io.StringIO(),
+        )
+        assert run2["cache_hits"] == 6
+        assert run2["llm_calls_made"] == 6
+        assert run2["llm_generated"] == 6
+        assert called_match_ids == [
+            "ita-serie-a:2026-27:inter-milan:vs:ac-milan:mw14",
+            "ita-serie-a:2026-27:inter-milan:vs:ac-milan:mw14",
+            "ita-serie-a:2026-27:inter-milan:vs:ac-milan:mw14",
+            "eng-premier-league:2026-27:arsenal:vs:chelsea:mw13",
+            "eng-premier-league:2026-27:arsenal:vs:chelsea:mw13",
+            "eng-premier-league:2026-27:arsenal:vs:chelsea:mw13",
+        ]
+
+        # Run 2b: Now all 4 matches have cached why_source='llm' -> 0 live LLM calls!
+        called_match_ids.clear()
+        run2b = run_prediction_and_evaluation_pipeline(
+            store,
+            settings,
+            as_of_date="2026-11-29",
+            horizon_days=18,
+            max_llm_calls=6,
+            export_json=False,
+            now_utc=datetime(2026, 11, 28, 10, 0, tzinfo=UTC),
+            llm_client=_RecordingClient(),
+            annotation_stream=io.StringIO(),
+        )
+        assert run2b["llm_calls_made"] == 0
+        assert run2b["cache_hits"] == 12
+        assert called_match_ids == []
+
+        # Run 3: Match #1 crosses pre_24h -> t24h (inputs_hash changes solely from refresh_window)
+        # under max_llm_calls=0 -> MUST preserve validated why_source='llm' (never downgrade!).
+        run3 = run_prediction_and_evaluation_pipeline(
+            store,
+            settings,
+            as_of_date="2026-11-29",
+            horizon_days=18,
+            max_llm_calls=0,
+            export_json=False,
+            now_utc=datetime(2026, 11, 29, 8, 0, tzinfo=UTC),
+            llm_client=_RecordingClient(),
+            annotation_stream=io.StringIO(),
+        )
+        assert run3["llm_calls_made"] == 0
+        latest_sa1 = store.get_latest_predictions_for_match(
+            "ita-serie-a:2026-27:as-roma:vs:napoli:mw13"
+        )
+        assert set(latest_sa1.keys()) == {"en", "kk", "ru"}
+        for lang in ("en", "kk", "ru"):
+            env = json.loads(str(latest_sa1[lang]["payload_json"]))
+            assert env["why_source"] == "llm"
+            assert env["used_fallback"] is False
+    finally:
+        store.close()
+
+
+def test_predict_pipeline_quota_exhausted_short_circuits_immediately(tmp_path: Path) -> None:
+    """[A24] LlmQuotaExhaustedError immediately stops live LLM calls for all remaining matches."""
+    from touchline.config import Settings
+
+    store = _seed_two_league_pipeline_store(tmp_path)
+    try:
+        attempts = 0
+
+        class _QuotaFailingClient:
+            supports_response_schema = False
+
+            @property
+            def provider_name(self) -> str:
+                return "gemini"
+
+            @property
+            def model_name(self) -> str:
+                return "gemini-3.5-flash-lite"
+
+            @property
+            def is_configured(self) -> bool:
+                return True
+
+            def generate_json(
+                self,
+                *,
+                system_prompt: str,
+                user_prompt: str,
+                repair_turns: list[tuple[str, str]] | None = None,
+            ) -> str:
+                nonlocal attempts
+                attempts += 1
+                if attempts == 1:
+                    return _make_valid_narrative_from_prompt(user_prompt)
+                raise LlmQuotaExhaustedError(
+                    "gemini HTTP 429 quota exhausted (GenerateRequestsPerDayPerProjectPerModel)"
+                )
+
+            def close(self) -> None:
+                pass
+
+        settings = Settings(
+            db_path=tmp_path / "budget_pipeline.sqlite",
+            raw_cache_dir=tmp_path / "raw",
+            user_agent="test",
+            football_data_org_key=None,
+            api_football_key=None,
+            enable_fotmob=False,
+            enable_understat=False,
+        )
+        summary_md = tmp_path / "quota_summary.md"
+        res = run_prediction_and_evaluation_pipeline(
+            store,
+            settings,
+            as_of_date="2026-11-29",
+            horizon_days=18,
+            export_json=False,
+            now_utc=datetime(2026, 11, 28, 10, 0, tzinfo=UTC),
+            llm_client=_QuotaFailingClient(),
+            step_summary_path=summary_md,
+            annotation_stream=io.StringIO(),
+        )
+        # Attempt 1 succeeded, attempt 2 raised LlmQuotaExhaustedError -> 0 calls for remaining 10!
+        assert attempts == 2
+        assert res["llm_calls_made"] == 2
+        assert res["llm_generated"] == 1
+        assert res["fallback_generated"] == 11
+        assert res["quota_exhausted"] == 1
+        assert res["predicted_matches"] == 4
+        assert "| Quota exhausted (HTTP 429 hard cap) | yes |" in summary_md.read_text(
+            encoding="utf-8"
+        )
+    finally:
+        store.close()

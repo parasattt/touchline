@@ -271,6 +271,19 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _env_optional_nonneg_int(name: str) -> int | None:
+    raw = os.getenv(name)
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    val = int(cleaned)
+    if val < 0:
+        raise ValueError(f"{name} must be >= 0 (got {val})")
+    return val
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime settings derived from environment variables. Secrets are redacted in repr."""
@@ -286,6 +299,7 @@ class Settings:
     llm_model: str = "gemini-3.5-flash-lite"
     llm_api_key: str | None = None
     llm_base_url: str | None = None
+    llm_max_calls_per_run: int | None = None
 
     def __repr__(self) -> str:
         return (
@@ -294,6 +308,7 @@ class Settings:
             f"api_football_key={'<SET>' if self.api_football_key else '<UNSET>'}, "
             f"llm_provider={self.llm_provider!r}, llm_model={self.llm_model!r}, "
             f"llm_api_key={'<SET>' if self.llm_api_key else '<UNSET>'}, "
+            f"llm_max_calls_per_run={self.llm_max_calls_per_run!r}, "
             f"enable_fotmob={self.enable_fotmob}, enable_understat={self.enable_understat})"
         )
 
@@ -311,6 +326,7 @@ class Settings:
         llm_model = os.getenv("LLM_MODEL", default_model).strip() or default_model
         llm_key = os.getenv("LLM_API_KEY", "").strip() or None
         llm_base_url = os.getenv("LLM_BASE_URL", "").strip() or None
+        llm_max_calls = _env_optional_nonneg_int("LLM_MAX_CALLS_PER_RUN")
         return cls(
             db_path=db_path or DEFAULT_DB_PATH,
             raw_cache_dir=raw_cache_dir or RAW_CACHE_DIR,
@@ -326,4 +342,5 @@ class Settings:
             llm_model=llm_model,
             llm_api_key=llm_key,
             llm_base_url=llm_base_url,
+            llm_max_calls_per_run=llm_max_calls,
         )

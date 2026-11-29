@@ -15,6 +15,11 @@ on:
         required: false
         default: "18"
         type: string
+      max_llm_calls:
+        description: "Optional cap on live LLM network calls (empty = vars.LLM_MAX_CALLS_PER_RUN or unlimited)"
+        required: false
+        default: ""
+        type: string
       reprobe_understat:
         description: "Also run Understat weekly health re-probe"
         required: false
@@ -40,6 +45,7 @@ jobs:
       LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
       LLM_MODEL: ${{ vars.LLM_MODEL || 'gemini-3.5-flash-lite' }}
       LLM_BASE_URL: ${{ vars.LLM_BASE_URL || '' }}
+      LLM_MAX_CALLS_PER_RUN: ${{ vars.LLM_MAX_CALLS_PER_RUN || '' }}
       ENABLE_FOTMOB: "false"
       ENABLE_UNDERSTAT: "false"
     steps:
@@ -91,10 +97,15 @@ jobs:
       - name: Generate cached predictions, evaluate finished matches, and export static JSON
         run: |
           HORIZON="${{ inputs.horizon_days || '18' }}"
+          BUDGET_ARGS=""
+          if [ -n "${{ inputs.max_llm_calls }}" ]; then
+            BUDGET_ARGS="--max-llm-calls ${{ inputs.max_llm_calls }}"
+          fi
           PYTHONPATH=etl/src .venv/bin/python -m touchline.predict_pipeline \
             --as-of "${{ steps.meta.outputs.as_of }}" \
             --horizon-days "$HORIZON" \
-            --langs en,kk,ru
+            --langs en,kk,ru \
+            $BUDGET_ARGS
 
       - name: Validate all exported JSON artifacts against /contracts
         run: PYTHONPATH=etl/src:. .venv/bin/pytest -v etl/tests/test_contracts.py
