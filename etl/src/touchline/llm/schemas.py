@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -73,7 +73,7 @@ class LlmScorerEvent(BaseModel):
 class LlmKeyFactor(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(min_length=1, max_length=128)
+    id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
     label: str = Field(min_length=2, max_length=96)
 
     @model_validator(mode="after")
@@ -110,6 +110,47 @@ class LlmNarrativeOutput(BaseModel):
             if _FORBIDDEN_BETTING_RE.search(kf.label):
                 raise ValueError("key_factors must not mention bookmakers, odds, or betting")
         return self
+
+
+def _inline_json_schema_node(node: Any, defs: dict[str, Any]) -> Any:
+    """Recursively dereference ``$defs``/``$ref`` and tighten objects for provider strict mode."""
+    if isinstance(node, list):
+        return [_inline_json_schema_node(item, defs) for item in node]
+    if not isinstance(node, dict):
+        return node
+    if "$ref" in node:
+        ref = str(node["$ref"])
+        prefix = "#/$defs/"
+        if ref.startswith(prefix):
+            target_name = ref[len(prefix) :]
+            resolved = _inline_json_schema_node(defs[target_name], defs)
+            if isinstance(resolved, dict):
+                return resolved
+        raise ValueError(f"Unsupported JSON schema ref: {ref}")
+
+    out: dict[str, Any] = {}
+    for k, v in node.items():
+        if k in {"$defs", "title", "default"}:
+            continue
+        out[k] = _inline_json_schema_node(v, defs)
+
+    if out.get("type") == "object" and isinstance(out.get("properties"), dict):
+        out["additionalProperties"] = False
+        # Provider strict JSON-schema modes (OpenAI strict, Gemini responseJsonSchema)
+        # work best when every declared property is listed under required.
+        out["required"] = list(out["properties"].keys())
+    return out
+
+
+def build_narrative_json_schema() -> dict[str, Any]:
+    """Return a self-contained JSON Schema derived directly from ``LlmNarrativeOutput``."""
+    raw = LlmNarrativeOutput.model_json_schema()
+    defs = raw.get("$defs")
+    defs_dict = defs if isinstance(defs, dict) else {}
+    inlined = _inline_json_schema_node(raw, defs_dict)
+    if not isinstance(inlined, dict):
+        raise RuntimeError("Failed to build narrative JSON schema object")
+    return inlined
 
 
 def _strip_code_fences(raw_text: str) -> str:

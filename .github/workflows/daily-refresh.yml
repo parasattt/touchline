@@ -38,7 +38,7 @@ jobs:
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
       LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
-      LLM_MODEL: ${{ vars.LLM_MODEL || 'gemini-2.5-flash' }}
+      LLM_MODEL: ${{ vars.LLM_MODEL || 'gemini-3.5-flash-lite' }}
       LLM_BASE_URL: ${{ vars.LLM_BASE_URL || '' }}
       ENABLE_FOTMOB: "false"
       ENABLE_UNDERSTAT: "false"

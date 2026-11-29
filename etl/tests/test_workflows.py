@@ -60,6 +60,9 @@ def test_scheduled_cron_workflows_enforce_option2_and_contract_validation() -> N
         assert env.get("ENABLE_UNDERSTAT") == "false"
         assert "${{ secrets.LLM_API_KEY }}" in str(env.get("LLM_API_KEY"))
         assert "${{ secrets.FOOTBALL_DATA_ORG_KEY }}" in str(env.get("FOOTBALL_DATA_ORG_KEY"))
+        assert "vars.LLM_MODEL" in str(env.get("LLM_MODEL"))
+        assert "gemini-3.5-flash-lite" in str(env.get("LLM_MODEL"))
+        assert "gemini-2.5-flash" not in raw
 
         # Must run strict pipeline (not --non-strict) and contract validation pytest
         assert "--non-strict" not in raw

@@ -7,7 +7,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from touchline.db.store import TouchlineStore
 from touchline.llm.client import LlmClient, LlmTransportError
@@ -17,6 +17,7 @@ from touchline.llm.schemas import (
     LlmNarrativeOutput,
     LlmValidationError,
     SupportedLang,
+    build_narrative_json_schema,
     validate_llm_output_against_feature_pack,
 )
 from touchline.models.feature_pack import MatchFeaturePack
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "v1.0"
 PREDICTION_VERSION = "v1"
+WhySource = Literal["llm", "template"]
 
 _LANG_NAMES: dict[SupportedLang, str] = {
     "en": "English",
@@ -48,6 +50,8 @@ class GeneratedPrediction:
     retry_count: int
     cache_hit: bool
     output: LlmNarrativeOutput
+    why_source: WhySource = "template"
+    llm_calls_made: int = 0
 
 
 @dataclass(frozen=True)
@@ -73,8 +77,13 @@ def build_prompts(pack: MatchFeaturePack, lang: SupportedLang) -> tuple[str, str
         "3. predicted_scorers MUST contain exact goal counts matching predicted_score for home "
         "and away, using ONLY player_id/player_name present in lineups or top_scorer_candidates, "
         "sorted chronologically with minute in 1..90 and added_time null or 1..5 (total <= 95).\n"
-        f"4. Write key_factors[*].label and why strictly in {lang_label} (2-3 crisp plain-language "
-        "sentences for football fans, citing concrete grounded facts from the feature pack).\n"
+        f"4. Write key_factors[*].label and why strictly in {lang_label}. "
+        "Each key_factors[*].label MUST be a short UI chip (2-6 words, strictly <= 60 characters, "
+        "2-4 chips total) with a unique ASCII snake_case id (e.g. home_edge, form_gap). "
+        "Write why as 2-3 crisp plain-language sentences (<= 500 characters) citing concrete "
+        "grounded facts from the feature pack. Avoid betting/wagering terminology (including "
+        "idioms like 'ставка' in Russian). When keeping baseline.predicted_score, reuse the exact "
+        "predicted_scorers list from the feature pack verbatim.\n"
         "5. If recent_prediction_feedback is non-null and records recent missed predictions or "
         "goal-scoring bias for either club, learn from those misses by choosing a calibrated "
         "scoreline inside baseline.top_scorelines and noting upset/vulnerability risk in why "
@@ -135,6 +144,13 @@ def generate_localized_prediction(
         if cached is not None:
             saved = json.loads(str(cached["payload_json"]))
             output = LlmNarrativeOutput.model_validate(saved["output"])
+            used_fb = bool(saved.get("used_fallback", False))
+            raw_src = saved.get("why_source")
+            why_src: WhySource = (
+                "llm"
+                if raw_src == "llm"
+                else ("template" if raw_src == "template" else ("template" if used_fb else "llm"))
+            )
             return GeneratedPrediction(
                 prediction_id=str(cached["prediction_id"]),
                 match_id=pack.match_id,
@@ -143,10 +159,12 @@ def generate_localized_prediction(
                 generated_at=str(cached["generated_at"]),
                 model=str(cached["model"]),
                 prompt_version=str(cached["prompt_version"]),
-                used_fallback=bool(saved.get("used_fallback", False)),
+                used_fallback=used_fb,
                 retry_count=int(saved.get("retry_count", 0)),
                 cache_hit=True,
                 output=output,
+                why_source=why_src,
+                llm_calls_made=0,
             )
 
     now_utc = generated_at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -154,16 +172,45 @@ def generate_localized_prediction(
 
     used_fallback = False
     retry_count = 0
+    llm_calls_made = 0
     model_tag = "deterministic_fallback"
     validated: LlmNarrativeOutput | None = None
+
+    def _invoke_client(
+        llm_client: LlmClient,
+        *,
+        sys_prompt: str,
+        usr_prompt: str,
+        repairs: list[tuple[str, str]] | None = None,
+    ) -> str:
+        if getattr(llm_client, "supports_response_schema", False):
+            # Provider adapters accept native structured-output JSON schema directly.
+            gen_fn: Any = llm_client.generate_json
+            return str(
+                gen_fn(
+                    system_prompt=sys_prompt,
+                    user_prompt=usr_prompt,
+                    repair_turns=repairs,
+                    response_schema=build_narrative_json_schema(),
+                )
+            )
+        return str(
+            llm_client.generate_json(
+                system_prompt=sys_prompt,
+                user_prompt=usr_prompt,
+                repair_turns=repairs,
+            )
+        )
 
     if client is not None and client.is_configured:
         system_prompt, user_prompt = build_prompts(pack, lang)
         provider_model = f"{client.provider_name}:{client.model_name}"
         try:
-            raw_first = client.generate_json(
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
+            llm_calls_made += 1
+            raw_first = _invoke_client(
+                client,
+                sys_prompt=system_prompt,
+                usr_prompt=user_prompt,
             )
             try:
                 validated = validate_llm_output_against_feature_pack(raw_first, pack, lang)
@@ -177,10 +224,12 @@ def generate_localized_prediction(
                     first_err,
                 )
                 repair_msg = _build_repair_feedback(first_err.errors, lang)
-                raw_second = client.generate_json(
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                    repair_turns=[(raw_first, repair_msg)],
+                llm_calls_made += 1
+                raw_second = _invoke_client(
+                    client,
+                    sys_prompt=system_prompt,
+                    usr_prompt=user_prompt,
+                    repairs=[(raw_first, repair_msg)],
                 )
                 try:
                     validated = validate_llm_output_against_feature_pack(raw_second, pack, lang)
@@ -214,8 +263,10 @@ def generate_localized_prediction(
             fallback_obj.model_dump_json(), pack, lang
         )
 
+    why_source: WhySource = "template" if used_fallback else "llm"
     stored_envelope = {
         "used_fallback": used_fallback,
+        "why_source": why_source,
         "retry_count": retry_count,
         "output": validated.model_dump(),
         "baseline_snapshot": {
@@ -254,6 +305,8 @@ def generate_localized_prediction(
         retry_count=retry_count,
         cache_hit=False,
         output=validated,
+        why_source=why_source,
+        llm_calls_made=llm_calls_made,
     )
 
 

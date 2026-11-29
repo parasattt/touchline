@@ -2,11 +2,15 @@
 
 from touchline.llm.client import (
     AnthropicLlmClient,
+    GeminiCandidateSelection,
     GeminiLlmClient,
     LlmClient,
     LlmTransportError,
+    LlmUsage,
     OpenAiLlmClient,
+    ProviderModelInfo,
     create_llm_client,
+    select_gemini_eval_candidates,
 )
 from touchline.llm.fallback import build_deterministic_fallback
 from touchline.llm.schemas import (
@@ -18,6 +22,7 @@ from touchline.llm.schemas import (
     LlmScorerEvent,
     LlmValidationError,
     SupportedLang,
+    build_narrative_json_schema,
     validate_llm_output_against_feature_pack,
 )
 from touchline.llm.service import (
@@ -25,6 +30,7 @@ from touchline.llm.service import (
     PROMPT_VERSION,
     GeneratedPrediction,
     TrilingualPredictionResult,
+    WhySource,
     generate_localized_prediction,
     generate_trilingual_prediction,
 )
@@ -34,6 +40,7 @@ __all__ = [
     "PROMPT_VERSION",
     "SUPPORTED_LANGS",
     "AnthropicLlmClient",
+    "GeminiCandidateSelection",
     "GeminiLlmClient",
     "GeneratedPrediction",
     "LlmClient",
@@ -43,13 +50,18 @@ __all__ = [
     "LlmScore",
     "LlmScorerEvent",
     "LlmTransportError",
+    "LlmUsage",
     "LlmValidationError",
     "OpenAiLlmClient",
+    "ProviderModelInfo",
     "SupportedLang",
     "TrilingualPredictionResult",
+    "WhySource",
     "build_deterministic_fallback",
+    "build_narrative_json_schema",
     "create_llm_client",
     "generate_localized_prediction",
     "generate_trilingual_prediction",
+    "select_gemini_eval_candidates",
     "validate_llm_output_against_feature_pack",
 ]

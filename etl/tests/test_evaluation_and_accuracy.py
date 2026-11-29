@@ -248,10 +248,10 @@ def test_post_match_evaluation_invariants_and_full_export_contracts(tmp_path: Pa
             "away": 2,
         }
 
-        # 5. Validate meta.json carries model_version & prompt_version
+        # 5. Validate meta.json carries real model_version & prompt_version
         meta_doc = json.loads((exports_dir / "meta.json").read_text(encoding="utf-8"))
         assert list(_validator("meta.schema.json").iter_errors(meta_doc)) == []
-        assert meta_doc["model_version"] == "deterministic_fallback"
+        assert meta_doc["model_version"] == "touchline_hybrid_dc+deterministic_fallback"
         assert meta_doc["prompt_version"] == "v1.0"
     finally:
         store.close()
