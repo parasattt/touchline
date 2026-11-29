@@ -144,5 +144,49 @@
     "homeWin": "Home win",
     "awayWin": "Away win",
     "evaluatedAt": "Evaluated"
+  },
+  "Model": {
+    "title": "About the model",
+    "intro": "These results show how Touchline’s predictions performed on past matches. At each step, the model used only data available before kickoff.",
+    "window": "Testing covered {count, number} matches from {start} to {end}.",
+    "headline": "Backtest results",
+    "outcomeAccuracy": "Correct outcomes",
+    "exactScoreAccuracy": "Exact scores",
+    "topThreeAccuracy": "Exact score in the top three",
+    "homeWinBaseline": "Always predict a home win",
+    "baselineContext": "A simple baseline that picked the home team every time got {percent} of outcomes right.",
+    "logLoss": "Log loss",
+    "rps": "Ranked probability score (RPS)",
+    "byLeague": "Results by league",
+    "league": "League",
+    "matches": "Matches",
+    "calibration": "Probability calibration",
+    "calibrationIntro": "Each row compares the model’s average probability for its most likely outcome with how often that outcome happened.",
+    "range": "Probability range",
+    "meanPrediction": "Mean predicted chance",
+    "observed": "Observed hit rate",
+    "confidenceTier": "Confidence tier",
+    "reliability": "How reliable is this?",
+    "reliabilityRate": "Predictions at this confidence were right {percent} of the time in testing across {count, number} matches.",
+    "reliabilityUnavailable": "Backtest results for this confidence tier are unavailable.",
+    "likelyScore": "Most likely score",
+    "chance": "{percent} chance",
+    "template": "Template explanation",
+    "illustrative": "Illustrative scenario, not validated",
+    "scorers": "Scorer and minute scenarios",
+    "illustrativeDetail": "The suggested scorers and goal times illustrate one possible match. Their accuracy has yet to be validated in testing.",
+    "unavailable": "Model backtest results are unavailable.",
+    "tier": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "bucket": {
+      "<45": "Below 45%",
+      "45-55": "45% to under 55%",
+      "55-65": "55% to under 65%",
+      "65-75": "65% to under 75%",
+      ">=75": "75% or higher"
+    }
   }
 }

@@ -7,7 +7,7 @@ test("shows the complete fixture ledger and links to the match", async ({
   const footer = page.getByRole("contentinfo");
   await expect(footer).toContainText("Not betting advice");
   await expect(footer).toContainText("football-data.co.uk");
-  await expect(footer.getByRole("link")).toHaveCount(1);
+  await expect(footer.getByRole("link")).toHaveCount(2);
   await footer.getByRole("link", { name: "Prediction accuracy" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Prediction accuracy",
