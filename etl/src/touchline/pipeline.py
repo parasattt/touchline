@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from touchline.adapters.api_football import ApiFootballAdapter
@@ -438,6 +439,21 @@ def _persist_espn_detail(
         )
 
 
+def should_fetch_espn_detail(status: str, kickoff_utc: str, now_utc: datetime) -> bool:
+    """Return True for finished, live, or imminent (T-2h to T+4h) fixtures for lineup sync."""
+    if status in {"FINISHED", "IN_PLAY"}:
+        return True
+    if status not in {"SCHEDULED", "TIMED"}:
+        return False
+    if not kickoff_utc or kickoff_utc.endswith("T00:00:00Z"):
+        return False
+    try:
+        ko = datetime.fromisoformat(kickoff_utc.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return (now_utc - timedelta(hours=4)) <= ko <= (now_utc + timedelta(hours=2))
+
+
 def ingest_espn(
     store: TouchlineStore,
     reconciler: EntityReconciler,
@@ -531,7 +547,9 @@ def ingest_espn(
                     )
                     reconciler.report.resolved_match_hits += 1
                     fixture_count += 1
-                    if fetch_details and f.status in {"FINISHED", "IN_PLAY"}:
+                    if fetch_details and should_fetch_espn_detail(
+                        f.status, f.kickoff_utc, datetime.now(UTC)
+                    ):
                         detail_jobs.append(
                             (mid, f.source_match_id, h_id, a_id, f.status == "FINISHED")
                         )

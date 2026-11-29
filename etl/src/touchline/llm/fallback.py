@@ -113,6 +113,17 @@ def _select_key_factors(pack: MatchFeaturePack, lang: SupportedLang) -> list[Llm
         }
         factors.append(LlmKeyFactor(id="key_scorer", label=labels[lang]))
 
+    if pack.prediction_feedback is not None and len(factors) < 4:
+        h_miss = pack.prediction_feedback.home_club_feedback.recent_misses
+        a_miss = pack.prediction_feedback.away_club_feedback.recent_misses
+        if h_miss or a_miss:
+            labels = {
+                "en": "Recent upset calibration check",
+                "kk": "Соңғы сенсациялар ескерілді",
+                "ru": "Учтены недавние осечки прогнозов",
+            }
+            factors.append(LlmKeyFactor(id="recent_upset_caution", label=labels[lang]))
+
     return factors[:4]
 
 
@@ -139,6 +150,31 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
         for ab in (*h.absences, *a.absences)
         if ab.category in {"injury", "suspension", "absence_unexplained"}
     ]
+    recent_miss_note: tuple[str, str, str] | None = None
+    if pack.prediction_feedback is not None:
+        h_misses = pack.prediction_feedback.home_club_feedback.recent_misses
+        a_misses = pack.prediction_feedback.away_club_feedback.recent_misses
+        if h_misses:
+            m0 = h_misses[0]
+            recent_miss_note = (
+                f" Recent upset caution: {h.short_name} dropped a {m0.actual_score} result vs "
+                f"{m0.opponent_name} despite a {m0.predicted_score} forecast.",
+                f" Сақтық белгісі: {h.short_name} {m0.opponent_name} клубына қарсы "
+                f"{m0.predicted_score} болжамына қарамастан {m0.actual_score} нәтижесімен "
+                "күтпеген нәтиже тіркеді.",
+                f" Поправка на недавнюю осечку: {h.short_name} сыграл {m0.actual_score} с "
+                f"{m0.opponent_name} при прогнозе {m0.predicted_score}.",
+            )
+        elif a_misses:
+            m0 = a_misses[0]
+            recent_miss_note = (
+                f" Recent upset caution: {a.short_name} posted {m0.actual_score} vs "
+                f"{m0.opponent_name} against a {m0.predicted_score} forecast.",
+                f" Сақтық белгісі: {a.short_name} {m0.opponent_name} клубына қарсы "
+                f"{m0.predicted_score} болжамына қарамастан {m0.actual_score} нәтижесін көрсетті.",
+                f" Поправка на недавнюю осечку: {a.short_name} сыграл {m0.actual_score} с "
+                f"{m0.opponent_name} при прогнозе {m0.predicted_score}.",
+            )
 
     if lang == "en":
         if h_pct >= a_pct + 8:
@@ -160,7 +196,9 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
             f"Recent league form stands at {h_form} for {h.short_name} versus {a_form} for "
             f"{a.short_name}, pointing to {score_txt} as the most likely scoreline."
         )
-        if top_scorer:
+        if recent_miss_note is not None:
+            s3 = recent_miss_note[0]
+        elif top_scorer:
             s3 = f" {top_scorer} leads the projected attacking threat"
             if abs_names:
                 s3 += f", with estimated squad availability flagging {abs_names[0]} as a doubt."
@@ -192,7 +230,9 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
             f"Соңғы лига матчтарындағы көрсеткіштер ({h.short_name}: {h_form}; "
             f"{a.short_name}: {a_form}) ең ықтимал есеп ретінде {score_txt} нәтижесін көрсетеді."
         )
-        if top_scorer:
+        if recent_miss_note is not None:
+            s3 = recent_miss_note[1]
+        elif top_scorer:
             s3 = f" Шабуылдағы басты қауіп {top_scorer} тарапынан күтіледі."
         elif abs_names:
             s3 = f" Болжамды құрамда {abs_names[0]} қатысуы күмәнді."
@@ -220,7 +260,9 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
         f"Текущая форма в лиге ({h.short_name}: {h_form}; {a.short_name}: {a_form}) делает "
         f"счёт {score_txt} наиболее вероятным сценарием."
     )
-    if top_scorer:
+    if recent_miss_note is not None:
+        s3 = recent_miss_note[2]
+    elif top_scorer:
         s3 = f" Главная угроза в атаке исходит от {top_scorer}."
     elif abs_names:
         s3 = f" По оценке доступности состава под вопросом участие {abs_names[0]}."

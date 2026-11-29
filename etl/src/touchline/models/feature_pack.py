@@ -86,6 +86,42 @@ class HeadToHeadSummary:
 
 
 @dataclass(frozen=True)
+class ClubPredictionMiss:
+    """Single recent missed prediction record for grounded LLM post-mortem calibration."""
+
+    match_date: str
+    opponent_name: str
+    venue_side: str  # 'home' | 'away'
+    predicted_score: str
+    actual_score: str
+    rps: float
+
+
+@dataclass(frozen=True)
+class ClubPredictionFeedback:
+    """Leak-free per-club evaluation feedback computed strictly on ``match_date < as_of_date``."""
+
+    club_id: str
+    evaluated_matches: int
+    outcome_hits: int
+    exact_score_hits: int
+    avg_rps: float | None
+    mean_goal_error: float | None  # mean(predicted_club_goals - actual_club_goals)
+    recent_misses: tuple[ClubPredictionMiss, ...]
+
+
+@dataclass(frozen=True)
+class PredictionFeedbackSummary:
+    """Global + per-club post-mortem evaluation summary passed into the LLM prompt."""
+
+    global_evaluated_count: int
+    global_outcome_hit_rate: float
+    global_avg_rps: float
+    home_club_feedback: ClubPredictionFeedback
+    away_club_feedback: ClubPredictionFeedback
+
+
+@dataclass(frozen=True)
 class MatchFeaturePack:
     """Complete leak-free feature pack + baseline + coherent scenario for one match."""
 
@@ -109,6 +145,7 @@ class MatchFeaturePack:
     scenario: MatchScenario
     data_gaps: tuple[str, ...]
     inputs_hash: str
+    prediction_feedback: PredictionFeedbackSummary | None = None
 
     def to_llm_prompt_dict(self) -> dict[str, Any]:
         """Serialize strictly grounded facts for Phase 3 LLM prompt generation (zero odds)."""
@@ -156,6 +193,9 @@ class MatchFeaturePack:
                     for c in self.scenario.away_candidates[:6]
                 ],
             },
+            "recent_prediction_feedback": (
+                asdict(self.prediction_feedback) if self.prediction_feedback else None
+            ),
             "data_gaps": list(self.data_gaps),
         }
 
@@ -418,6 +458,129 @@ def _build_h2h_summary(
     )
 
 
+def _build_club_prediction_feedback(
+    store: TouchlineStore,
+    *,
+    club_id: str,
+    as_of_date: str,
+    limit: int = 5,
+) -> ClubPredictionFeedback:
+    rows = store.conn.execute(
+        """
+        SELECT m.match_date, m.home_club_id, m.away_club_id, m.home_goals, m.away_goals,
+               ch.short_name AS home_name, ca.short_name AS away_name,
+               e.outcome_hit, e.exact_score_hit, e.rps, p.payload_json
+        FROM evaluations e
+        JOIN predictions p ON p.prediction_id = e.prediction_id
+        JOIN matches m ON m.match_id = e.match_id
+        LEFT JOIN clubs ch ON ch.club_id = m.home_club_id
+        LEFT JOIN clubs ca ON ca.club_id = m.away_club_id
+        WHERE m.status = 'FINISHED'
+          AND m.match_date < ?
+          AND (m.home_club_id = ? OR m.away_club_id = ?)
+          AND m.home_goals IS NOT NULL
+          AND m.away_goals IS NOT NULL
+        ORDER BY m.match_date DESC, e.evaluated_at DESC
+        LIMIT ?
+        """,
+        (as_of_date, club_id, club_id, limit),
+    ).fetchall()
+    if not rows:
+        return ClubPredictionFeedback(
+            club_id=club_id,
+            evaluated_matches=0,
+            outcome_hits=0,
+            exact_score_hits=0,
+            avg_rps=None,
+            mean_goal_error=None,
+            recent_misses=(),
+        )
+
+    hits = 0
+    exact_hits = 0
+    rps_vals: list[float] = []
+    goal_errors: list[float] = []
+    misses: list[ClubPredictionMiss] = []
+
+    for r in rows:
+        env = json.loads(str(r["payload_json"]))
+        ps = (env.get("output") or {}).get("predicted_score") or {}
+        ph, pa = int(ps.get("home", 0)), int(ps.get("away", 0))
+        ah, aa = int(r["home_goals"]), int(r["away_goals"])
+        is_home = str(r["home_club_id"]) == club_id
+        club_pred_g = ph if is_home else pa
+        club_act_g = ah if is_home else aa
+        goal_errors.append(float(club_pred_g - club_act_g))
+
+        o_hit = bool(int(r["outcome_hit"]))
+        e_hit = bool(int(r["exact_score_hit"]))
+        if o_hit:
+            hits += 1
+        if e_hit:
+            exact_hits += 1
+        rps_v = round(float(r["rps"]), 4)
+        rps_vals.append(rps_v)
+
+        if not o_hit and len(misses) < 3:
+            opp = (
+                str(r["away_name"] or r["away_club_id"])
+                if is_home
+                else str(r["home_name"] or r["home_club_id"])
+            )
+            misses.append(
+                ClubPredictionMiss(
+                    match_date=str(r["match_date"]),
+                    opponent_name=opp,
+                    venue_side="home" if is_home else "away",
+                    predicted_score=f"{ph}-{pa}",
+                    actual_score=f"{ah}-{aa}",
+                    rps=rps_v,
+                )
+            )
+
+    n = len(rows)
+    return ClubPredictionFeedback(
+        club_id=club_id,
+        evaluated_matches=n,
+        outcome_hits=hits,
+        exact_score_hits=exact_hits,
+        avg_rps=round(sum(rps_vals) / n, 4),
+        mean_goal_error=round(sum(goal_errors) / n, 2),
+        recent_misses=tuple(misses),
+    )
+
+
+def _build_prediction_feedback(
+    store: TouchlineStore,
+    *,
+    home_club_id: str,
+    away_club_id: str,
+    as_of_date: str,
+) -> PredictionFeedbackSummary | None:
+    """Summarize leak-free past prediction misses & bias strictly on ``match_date < as_of_date``."""
+    agg = store.conn.execute(
+        """
+        SELECT COUNT(*) AS n, AVG(e.outcome_hit) AS hit_rate, AVG(e.rps) AS avg_rps
+        FROM evaluations e
+        JOIN matches m ON m.match_id = e.match_id
+        WHERE m.status = 'FINISHED'
+          AND m.match_date < ?
+        """,
+        (as_of_date,),
+    ).fetchone()
+    if agg is None or int(agg["n"]) == 0:
+        return None
+    home_fb = _build_club_prediction_feedback(store, club_id=home_club_id, as_of_date=as_of_date)
+    away_fb = _build_club_prediction_feedback(store, club_id=away_club_id, as_of_date=as_of_date)
+    return PredictionFeedbackSummary(
+        global_evaluated_count=int(agg["n"]),
+        global_outcome_hit_rate=round(float(agg["hit_rate"]), 4),
+        global_avg_rps=round(float(agg["avg_rps"]), 4),
+        home_club_feedback=home_fb,
+        away_club_feedback=away_fb,
+    )
+
+
 def build_match_feature_pack(
     store: TouchlineStore,
     *,
@@ -475,6 +638,9 @@ def build_match_feature_pack(
         standings=standings,
     )
     h2h = _build_h2h_summary(
+        store, home_club_id=home_id, away_club_id=away_id, as_of_date=eff_as_of
+    )
+    pred_feedback = _build_prediction_feedback(
         store, home_club_id=home_id, away_club_id=away_id, as_of_date=eff_as_of
     )
 
@@ -631,6 +797,7 @@ def build_match_feature_pack(
         scenario=scenario,
         data_gaps=tuple(gaps),
         inputs_hash="",
+        prediction_feedback=pred_feedback,
     )
     digest = compute_inputs_hash(temp_pack.to_llm_prompt_dict())
 
@@ -655,4 +822,5 @@ def build_match_feature_pack(
         scenario=temp_pack.scenario,
         data_gaps=temp_pack.data_gaps,
         inputs_hash=digest,
+        prediction_feedback=pred_feedback,
     )
