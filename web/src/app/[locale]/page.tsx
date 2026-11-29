@@ -1,7 +1,7 @@
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { ArrowRight, ArrowUpRight, CalendarRange } from "lucide-react";
 import { hasLocale } from "next-intl";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
 import { ClubBadge } from "@/components/club-badge";
 import { ClubSearch } from "@/components/club-search";
 import { Link } from "@/i18n/navigation";
@@ -39,6 +39,13 @@ export default async function LocalePage({
       <section className="home-intro">
         <h1>{shell("title")}</h1>
         <p>{shell("description")}</p>
+        <div className="home-cta-row">
+          <Link href="/predictions" className="home-cta-button">
+            <CalendarRange size={18} aria-hidden="true" />
+            <span>{t("browsePredictions")}</span>
+            <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </div>
         {clubs.length ? (
           <ClubSearch
             clubs={clubs}
@@ -69,32 +76,34 @@ export default async function LocalePage({
         <h2 id="home-featured">{t("featured")}</h2>
         {featured.length ? (
           <ul className="home-fixtures">
-            {featured.map(({ fixture, prediction_preview: preview }) => (
-              <li key={fixture.id}>
-                <Link href={`/matches/${fixture.id}`} className="home-fixture">
+            {featured.map((item) => (
+              <li key={item.id}>
+                <Link href={`/matches/${item.id}`} className="home-fixture">
                   <div className="home-fixture-meta">
-                    <span>{leagues[fixture.competition_id]}</span>
-                    {fixture.kickoff_utc && (
-                      <time dateTime={fixture.kickoff_utc}>
-                        {kickoffFormat.format(new Date(fixture.kickoff_utc))}
+                    <span>{leagues[item.competition_id]}</span>
+                    {item.kickoff_utc && (
+                      <time dateTime={item.kickoff_utc}>
+                        {kickoffFormat.format(new Date(item.kickoff_utc))}
                       </time>
                     )}
                   </div>
-                  {[fixture.home, fixture.away].map((club, index) => (
+                  {[item.home, item.away].map((club, index) => (
                     <div key={club.id} className="home-fixture-team">
                       <ClubBadge club={club} decorative />
                       <span>{club.short_name}</span>
-                      {preview && (
+                      {item.prediction && (
                         <span className="home-fixture-score">
                           {index === 0
-                            ? preview.predicted_score.home
-                            : preview.predicted_score.away}
+                            ? item.prediction.predicted_score.home
+                            : item.prediction.predicted_score.away}
                         </span>
                       )}
                     </div>
                   ))}
                   <span className="home-fixture-caption">
-                    {preview ? t("predictedScore") : t("predictionUnavailable")}
+                    {item.prediction
+                      ? t("predictedScore")
+                      : t("predictionUnavailable")}
                   </span>
                 </Link>
               </li>
