@@ -43,3 +43,25 @@ npm run build
 ```
 
 The build command validates all JSON files beneath that directory against the six v1 Draft 2020-12 [contracts](../contracts/README.md) with date-time checks enabled. It requires `meta.json`, `clubs-index.json`, and `accuracy.json`, checks file identity and cross-file fixture copies, and fails on invalid, missing required, or unexpected JSON. Server Components can create a typed store with `createExportStore` from `@/lib/data/server`; use `root`, `club`, `match`, and `matchweek` for validated reads. Unavailable data retains the values declared in the export contract. Contract examples are used by unit tests in temporary directories.
+
+## Performance and accessibility audit
+
+Lighthouse 12.8.2 measured the English routes on the local production server with the full ETL exports. All eight runs had an accessibility score of 100 and a cumulative layout shift score of 0.
+
+| Page               | Mobile performance | Desktop performance | Mobile largest contentful paint |
+| ------------------ | -----------------: | ------------------: | ------------------------------: |
+| Home               |                 94 |                 100 |                          3.01 s |
+| Arsenal club       |                 94 |                 100 |                          2.98 s |
+| Arsenal vs Chelsea |                 97 |                 100 |                          2.58 s |
+| Accuracy           |                 97 |                 100 |                          2.66 s |
+
+With `TOUCHLINE_DATA_DIR` set to the full exports, run `npm run build` and `npm run start -- --port 3197`. In another shell, run Lighthouse for `/en`, `/en/clubs/arsenal`, `/en/matches/PL_2026-2027_arsenal_vs_chelsea`, and `/en/accuracy`.
+
+```sh
+npx --yes lighthouse@12.8.2 http://127.0.0.1:3197/en \
+  --only-categories=performance,accessibility \
+  --output=html --output=json --output-path=./home-mobile \
+  --chrome-flags="--headless=new"
+```
+
+Use `--preset=desktop` and a distinct output path for desktop. The HTML reports include the final viewport screenshots. Web CI also saves full-page screenshots in both themes and runs axe on the localized pages and the light mobile layouts. Playwright verifies keyboard access to main content and disables the theme control transition when reduced motion is requested.
