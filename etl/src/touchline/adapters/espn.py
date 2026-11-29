@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from touchline.adapters.base import (
@@ -26,6 +26,25 @@ from touchline.config import COMPETITIONS_BY_ID, CURRENT_SEASON, Settings, seaso
 
 logger = logging.getLogger(__name__)
 BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+
+
+def scoreboard_ttl_seconds(ymd: str, season_id: str, now_utc: datetime) -> float | None:
+    """Return disk-cache TTL for an ESPN scoreboard date (YYYYMMDD).
+
+    - Historical seasons and dates strictly older than 2 UTC days are immutable (``None``).
+    - Active matchday window (2 days ago through tomorrow UTC) uses a 10-min TTL so
+      late-night fixtures crossing UTC midnight and live results always refresh cleanly.
+    - Future current-season dates use a 6-hour TTL to pick up schedule/kickoff changes.
+    """
+    if season_id != CURRENT_SEASON:
+        return None
+    immutable_cutoff = (now_utc - timedelta(days=2)).strftime("%Y%m%d")
+    if ymd < immutable_cutoff:
+        return None
+    active_horizon = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
+    if ymd <= active_horizon:
+        return 600.0
+    return 3600.0 * 6
 
 
 def parse_espn_clock(display_value: str | None) -> tuple[int, int]:
@@ -432,12 +451,10 @@ class EspnAdapter:
             logger.warning("[espn] Empty calendar for %s %s", competition_id, season_id)
             return []
 
-        today_ymd = datetime.now(UTC).strftime("%Y%m%d")
+        now_utc = datetime.now(UTC)
 
         def _fetch_date(ymd: str) -> list[RawFixture]:
-            # Completed past dates (>2 days ago) are immutable and cached permanently.
-            is_immutable = season_id != CURRENT_SEASON or ymd < today_ymd
-            ttl = None if is_immutable else 1800.0
+            ttl = scoreboard_ttl_seconds(ymd, season_id, now_utc)
             day_data = self._http.get_json(
                 f"{BASE_URL}/{comp.espn_slug}/scoreboard",
                 params={"dates": ymd},
@@ -512,7 +529,7 @@ class EspnAdapter:
         comp = COMPETITIONS_BY_ID[competition_id]
         if not comp.espn_slug:
             return None
-        ttl = None if is_completed else 900.0
+        ttl = None if is_completed else 300.0
         payload = self._http.get_json(
             f"{BASE_URL}/{comp.espn_slug}/summary",
             params={"event": source_match_id},

@@ -74,7 +74,11 @@ def build_prompts(pack: MatchFeaturePack, lang: SupportedLang) -> tuple[str, str
         "and away, using ONLY player_id/player_name present in lineups or top_scorer_candidates, "
         "sorted chronologically with minute in 1..90 and added_time null or 1..5 (total <= 95).\n"
         f"4. Write key_factors[*].label and why strictly in {lang_label} (2-3 crisp plain-language "
-        "sentences for football fans, citing concrete grounded facts from the feature pack)."
+        "sentences for football fans, citing concrete grounded facts from the feature pack).\n"
+        "5. If recent_prediction_feedback is non-null and records recent missed predictions or "
+        "goal-scoring bias for either club, learn from those misses by choosing a calibrated "
+        "scoreline inside baseline.top_scorelines and noting upset/vulnerability risk in why "
+        "(while keeping probabilities copied verbatim from baseline)."
     )
     payload = pack.to_llm_prompt_dict()
     user_prompt = (
