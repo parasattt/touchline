@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from touchline.db.store import TouchlineStore
-from touchline.llm.client import LlmClient, LlmTransportError
+from touchline.llm.client import LlmClient, LlmQuotaExhaustedError, LlmTransportError
 from touchline.llm.fallback import build_deterministic_fallback
 from touchline.llm.schemas import (
     SUPPORTED_LANGS,
@@ -57,6 +57,7 @@ class GeneratedPrediction:
     output: LlmNarrativeOutput
     why_source: WhySource = "template"
     llm_calls_made: int = 0
+    quota_exhausted: bool = False
 
 
 @dataclass(frozen=True)
@@ -141,6 +142,37 @@ def _build_repair_feedback(errors: list[str], lang: SupportedLang) -> str:
     )
 
 
+def _try_reuse_valid_prior_llm_prediction(
+    store: TouchlineStore,
+    pack: MatchFeaturePack,
+    *,
+    lang: SupportedLang,
+    version: str,
+) -> tuple[LlmNarrativeOutput, str, str] | None:
+    """Return ``(validated_output, model_tag, prompt_version)`` if a prior LLM narrative still
+    satisfies 100% of current ``pack`` invariants (probabilities, scoreline, squad, framing).
+    """
+    latest = store.get_latest_predictions_for_match(pack.match_id, version=version).get(lang)
+    if latest is None:
+        return None
+    try:
+        saved = json.loads(str(latest["payload_json"]))
+    except ValueError:
+        return None
+    used_fb = bool(saved.get("used_fallback", False))
+    raw_src = saved.get("why_source")
+    is_llm = (raw_src == "llm") or (raw_src is None and not used_fb)
+    if not is_llm or not isinstance(saved.get("output"), dict):
+        return None
+    try:
+        validated = validate_llm_output_against_feature_pack(
+            json.dumps(saved["output"], ensure_ascii=False), pack, lang
+        )
+    except LlmValidationError:
+        return None
+    return validated, str(latest["model"]), str(latest["prompt_version"])
+
+
 def generate_localized_prediction(
     store: TouchlineStore,
     pack: MatchFeaturePack,
@@ -151,14 +183,20 @@ def generate_localized_prediction(
     prompt_version: str = PROMPT_VERSION,
     force_refresh: bool = False,
     generated_at: str | None = None,
+    allow_retry: bool = True,
+    preserve_cached_llm_on_skip: bool = False,
+    retry_cached_fallback: bool = False,
 ) -> GeneratedPrediction:
     """Generate or fetch cached localized prediction by ``(match_id, inputs_hash, lang)``.
 
     Workflow:
     1. Check SQLite ``predictions`` cache by ``(match_id, inputs_hash, lang, version)``.
     2. If configured ``client`` is present, request JSON and validate strictly against ``pack``.
-    3. On validation failure, perform **at most 1 error-feedback retry** with exact errors.
-    4. If client is absent, errors out, or retry fails validation, fall back deterministically.
+    3. On validation failure, perform **at most 1 error-feedback retry** with exact errors
+       (unless ``allow_retry=False`` due to remaining call budget).
+    4. If client is absent, quota-exhausted, errors out, or retry fails validation, reuse a
+       prior validated ``why_source='llm'`` narrative when ``preserve_cached_llm_on_skip=True``
+       (if it still satisfies every current ``pack`` invariant), else fall back deterministically.
     5. Persist validated payload in SQLite cache and return.
     """
     if not force_refresh:
@@ -178,21 +216,29 @@ def generate_localized_prediction(
                 if raw_src == "llm"
                 else ("template" if raw_src == "template" else ("template" if used_fb else "llm"))
             )
-            return GeneratedPrediction(
-                prediction_id=str(cached["prediction_id"]),
-                match_id=pack.match_id,
-                lang=lang,
-                inputs_hash=pack.inputs_hash,
-                generated_at=str(cached["generated_at"]),
-                model=str(cached["model"]),
-                prompt_version=str(cached["prompt_version"]),
-                used_fallback=used_fb,
-                retry_count=int(saved.get("retry_count", 0)),
-                cache_hit=True,
-                output=output,
-                why_source=why_src,
-                llm_calls_made=0,
+            should_upgrade_template = (
+                retry_cached_fallback
+                and why_src == "template"
+                and client is not None
+                and client.is_configured
             )
+            if not should_upgrade_template:
+                return GeneratedPrediction(
+                    prediction_id=str(cached["prediction_id"]),
+                    match_id=pack.match_id,
+                    lang=lang,
+                    inputs_hash=pack.inputs_hash,
+                    generated_at=str(cached["generated_at"]),
+                    model=str(cached["model"]),
+                    prompt_version=str(cached["prompt_version"]),
+                    used_fallback=used_fb,
+                    retry_count=int(saved.get("retry_count", 0)),
+                    cache_hit=True,
+                    output=output,
+                    why_source=why_src,
+                    llm_calls_made=0,
+                    quota_exhausted=False,
+                )
 
     now_utc = generated_at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     pred_id = f"pred-{pack.match_id}-{pack.inputs_hash[:12]}-{lang}-{version}"
@@ -200,6 +246,9 @@ def generate_localized_prediction(
     used_fallback = False
     retry_count = 0
     llm_calls_made = 0
+    quota_exhausted = False
+    reused_prior_llm = False
+    eff_prompt_version = prompt_version
     model_tag = "deterministic_fallback"
     validated: LlmNarrativeOutput | None = None
 
@@ -243,34 +292,55 @@ def generate_localized_prediction(
                 validated = validate_llm_output_against_feature_pack(raw_first, pack, lang)
                 model_tag = provider_model
             except LlmValidationError as first_err:
-                retry_count = 1
-                logger.warning(
-                    "LLM output for %s (%s) failed validation (%s); attempting 1 retry.",
-                    pack.match_id,
-                    lang,
-                    first_err,
-                )
-                repair_msg = _build_repair_feedback(first_err.errors, lang)
-                llm_calls_made += 1
-                raw_second = _invoke_client(
-                    client,
-                    sys_prompt=system_prompt,
-                    usr_prompt=user_prompt,
-                    repairs=[(raw_first, repair_msg)],
-                )
-                try:
-                    validated = validate_llm_output_against_feature_pack(raw_second, pack, lang)
-                    model_tag = provider_model
-                except LlmValidationError as second_err:
+                if not allow_retry:
                     logger.warning(
-                        "LLM retry for %s (%s) also failed validation (%s); "
-                        "falling back deterministically.",
+                        "LLM output for %s (%s) failed validation (%s); retry skipped due to "
+                        "remaining call budget, falling back deterministically.",
                         pack.match_id,
                         lang,
-                        second_err,
+                        first_err,
                     )
                     used_fallback = True
-                    model_tag = f"deterministic_fallback(from:{provider_model})"
+                    model_tag = f"deterministic_fallback(budget:{provider_model})"
+                else:
+                    retry_count = 1
+                    logger.warning(
+                        "LLM output for %s (%s) failed validation (%s); attempting 1 retry.",
+                        pack.match_id,
+                        lang,
+                        first_err,
+                    )
+                    repair_msg = _build_repair_feedback(first_err.errors, lang)
+                    llm_calls_made += 1
+                    raw_second = _invoke_client(
+                        client,
+                        sys_prompt=system_prompt,
+                        usr_prompt=user_prompt,
+                        repairs=[(raw_first, repair_msg)],
+                    )
+                    try:
+                        validated = validate_llm_output_against_feature_pack(raw_second, pack, lang)
+                        model_tag = provider_model
+                    except LlmValidationError as second_err:
+                        logger.warning(
+                            "LLM retry for %s (%s) also failed validation (%s); "
+                            "falling back deterministically.",
+                            pack.match_id,
+                            lang,
+                            second_err,
+                        )
+                        used_fallback = True
+                        model_tag = f"deterministic_fallback(from:{provider_model})"
+        except LlmQuotaExhaustedError as exc:
+            logger.warning(
+                "LLM quota exhausted for %s (%s): %s; halting further live calls and falling back.",
+                pack.match_id,
+                lang,
+                exc,
+            )
+            quota_exhausted = True
+            used_fallback = True
+            model_tag = f"deterministic_fallback(quota:{provider_model})"
         except LlmTransportError as exc:
             logger.warning(
                 "LLM transport error for %s (%s): %s; falling back deterministically.",
@@ -282,6 +352,13 @@ def generate_localized_prediction(
             model_tag = f"deterministic_fallback(error:{provider_model})"
     else:
         used_fallback = True
+
+    if validated is None and preserve_cached_llm_on_skip and not force_refresh:
+        prior = _try_reuse_valid_prior_llm_prediction(store, pack, lang=lang, version=version)
+        if prior is not None:
+            validated, model_tag, eff_prompt_version = prior
+            used_fallback = False
+            reused_prior_llm = True
 
     if validated is None:
         fallback_obj = build_deterministic_fallback(pack, lang)
@@ -334,7 +411,7 @@ def generate_localized_prediction(
         version=version,
         generated_at=now_utc,
         model=model_tag,
-        prompt_version=prompt_version,
+        prompt_version=eff_prompt_version,
         inputs_hash=pack.inputs_hash,
         lang=lang,
         payload_json=json.dumps(stored_envelope, ensure_ascii=False),
@@ -346,13 +423,14 @@ def generate_localized_prediction(
         inputs_hash=pack.inputs_hash,
         generated_at=now_utc,
         model=model_tag,
-        prompt_version=prompt_version,
+        prompt_version=eff_prompt_version,
         used_fallback=used_fallback,
         retry_count=retry_count,
-        cache_hit=False,
+        cache_hit=reused_prior_llm,
         output=validated,
         why_source=why_source,
         llm_calls_made=llm_calls_made,
+        quota_exhausted=quota_exhausted,
     )
 
 
@@ -461,20 +539,37 @@ def generate_trilingual_prediction(
     prompt_version: str = PROMPT_VERSION,
     force_refresh: bool = False,
     generated_at: str | None = None,
+    max_llm_calls: int | None = None,
+    preserve_cached_llm_on_skip: bool = False,
+    retry_cached_fallback: bool = False,
 ) -> TrilingualPredictionResult:
     """Lazily generate/load predictions across requested languages and assemble contract block."""
+    if max_llm_calls is not None and max_llm_calls < 0:
+        raise ValueError(f"max_llm_calls must be >= 0 (got {max_llm_calls})")
+    remaining: int | None = max_llm_calls
+    quota_hit = False
     by_lang: dict[SupportedLang, GeneratedPrediction] = {}
     for lang in langs:
-        by_lang[lang] = generate_localized_prediction(
+        lang_client = client if (not quota_hit and (remaining is None or remaining > 0)) else None
+        allow_retry = remaining is None or remaining >= 2
+        gp = generate_localized_prediction(
             store,
             pack,
             lang=lang,
-            client=client,
+            client=lang_client,
             version=version,
             prompt_version=prompt_version,
             force_refresh=force_refresh,
             generated_at=generated_at,
+            allow_retry=allow_retry,
+            preserve_cached_llm_on_skip=preserve_cached_llm_on_skip,
+            retry_cached_fallback=retry_cached_fallback,
         )
+        by_lang[lang] = gp
+        if remaining is not None:
+            remaining = max(0, remaining - gp.llm_calls_made)
+        if gp.quota_exhausted:
+            quota_hit = True
     contract_pred = assemble_contract_prediction(pack, by_lang)
     return TrilingualPredictionResult(
         match_id=pack.match_id,
