@@ -283,7 +283,7 @@ class Settings:
     enable_fotmob: bool
     enable_understat: bool
     llm_provider: str = "gemini"
-    llm_model: str = "gemini-2.5-flash"
+    llm_model: str = "gemini-3.5-flash-lite"
     llm_api_key: str | None = None
     llm_base_url: str | None = None
 
@@ -303,11 +303,11 @@ class Settings:
         af_key = os.getenv("API_FOOTBALL_KEY", "").strip() or None
         llm_provider = os.getenv("LLM_PROVIDER", "gemini").strip().lower() or "gemini"
         default_model = {
-            "gemini": "gemini-2.5-flash",
+            "gemini": "gemini-3.5-flash-lite",
             "openai": "gpt-4o-mini",
             "anthropic": "claude-haiku-4-5",
             "openai_compatible": "gpt-4o-mini",
-        }.get(llm_provider, "gemini-2.5-flash")
+        }.get(llm_provider, "gemini-3.5-flash-lite")
         llm_model = os.getenv("LLM_MODEL", default_model).strip() or default_model
         llm_key = os.getenv("LLM_API_KEY", "").strip() or None
         llm_base_url = os.getenv("LLM_BASE_URL", "").strip() or None

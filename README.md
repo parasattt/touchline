@@ -2,7 +2,7 @@
 
 An editorial, fast, public read-only football match-prediction platform for Europe's top 5 domestic leagues (**Premier League**, **La Liga**, **Bundesliga**, **Serie A**, **Ligue 1**), combining a calibrated statistical baseline (time-decayed Dixon-Coles + Tier 1/2 chronological Elo + single-provider xG) with strictly validated server-side LLM match narratives in **English**, **Kazakh**, and **Russian**.
 
-> **Status:** ETL, SQLite warehouse, canonical entity reconciliation, Phase 2 Dixon-Coles hybrid baseline & 2-season walk-forward backtest, Form Rating (0–10), Probable XI builder, coherent scorer/minute allocator, provider-agnostic LLM layer (Gemini default), post-match evaluation ledger (`accuracy.json`), and GitHub Actions cron workflows are complete on `main`. See [`docs/data-sources.md`](docs/data-sources.md), [`docs/backtest-report.md`](docs/backtest-report.md), [`docs/form-rating.md`](docs/form-rating.md), [`docs/reconciliation-report.md`](docs/reconciliation-report.md), and [`docs/COORDINATION.md`](docs/COORDINATION.md).
+> **Status:** ETL, SQLite warehouse, canonical entity reconciliation, Phase 2 Dixon-Coles hybrid baseline & 2-season walk-forward backtest, Form Rating (0–10), Probable XI builder, coherent scorer/minute allocator, provider-agnostic structured-output LLM layer (`gemini-3.5-flash-lite` verified default), post-match evaluation ledger (`accuracy.json`), and GitHub Actions cron workflows are complete on `main`. See [`docs/data-sources.md`](docs/data-sources.md), [`docs/backtest-report.md`](docs/backtest-report.md), [`docs/form-rating.md`](docs/form-rating.md), [`docs/llm-model-eval.md`](docs/llm-model-eval.md), [`docs/reconciliation-report.md`](docs/reconciliation-report.md), and [`docs/COORDINATION.md`](docs/COORDINATION.md).
 
 ## Repository Structure
 
@@ -23,6 +23,7 @@ touchline/
 │   ├── data-sources.md               # Source matrix, 2026/27 coverage, HxG/AxG sanity check
 │   ├── backtest-report.md            # Walk-forward 2024/25 + 2025/26 backtest & calibration
 │   ├── form-rating.md                # Position-peer Form Rating (0–10) & Probable XI spec
+│   ├── llm-model-eval.md             # Live 30-match x en/kk/ru LLM model benchmark & samples
 │   ├── reconciliation-report.md      # Entity reconciliation audit (0 unmatched, 17/17 traps)
 │   └── COORDINATION.md               # Multi-agent lane ownership and handoff log
 ├── etl/                              # Python 3.12 adapters, SQLite, models, LLM, exporter
@@ -45,8 +46,13 @@ PYTHONPATH=etl/src .venv/bin/python -m touchline.pipeline --espn-seasons 2026-27
 PYTHONPATH=etl/src .venv/bin/python -m touchline.models.backtest --write-docs
 
 # 3. Run Phase 3 prediction generation (en/kk/ru, cached by inputs_hash), evaluation & export
-#    Uses Gemini (gemini-2.5-flash) when LLM_API_KEY is set in .env, else deterministic fallback.
-PYTHONPATH=etl/src .venv/bin/python -m touchline.predict_pipeline --as-of 2026-11-28 --horizon-days 18
+#    Uses Gemini (gemini-3.5-flash-lite verified default) with native JSON-schema structured output
+#    when LLM_API_KEY is set in .env; emits a fail-loud warning if fallback rate exceeds 10%.
+PYTHONPATH=etl/src .venv/bin/python -m touchline.predict_pipeline --as-of 2026-11-29 --horizon-days 18
+
+# 3b. (Optional) Discover live models and benchmark candidates across 30 matches x en/kk/ru
+PYTHONPATH=etl/src .venv/bin/python -m touchline.llm.eval_harness --list-models-only
+PYTHONPATH=etl/src .venv/bin/python -m touchline.llm.eval_harness --as-of 2026-11-29 --sample-size 30 --delay-s 2.2 --output docs/llm-model-eval.md
 
 # 4. Lint, strict typecheck, and test (including JSON Schema Draft 2020-12 contract validation)
 .venv/bin/ruff format --config etl/pyproject.toml --check etl
@@ -73,7 +79,9 @@ See [`docs/data-sources.md`](docs/data-sources.md) for full details and empirica
 
 Configure optional repository secrets under **Settings → Secrets and variables → Actions**:
 - **Secrets:** `FOOTBALL_DATA_ORG_KEY`, `LLM_API_KEY` (and optionally `API_FOOTBALL_KEY` if upgraded).
-- **Variables (optional):** `LLM_PROVIDER` (default `gemini`), `LLM_MODEL` (default `gemini-2.5-flash`), `LLM_BASE_URL`.
+- **Variables (optional):** `LLM_PROVIDER` (default `gemini`), `LLM_MODEL` (default `gemini-3.5-flash-lite`, overrideable to any listed model), `LLM_BASE_URL`.
+- **Switching LLM providers:** OpenAI (`LLM_PROVIDER=openai`, e.g. `LLM_MODEL=gpt-4o-mini`), Anthropic (`LLM_PROVIDER=anthropic`, e.g. `LLM_MODEL=claude-haiku-4-5`), and OpenAI-compatible endpoints (`LLM_PROVIDER=openai_compatible` + `LLM_BASE_URL`) are supported out of the box with native structured-output JSON schema mode; see [`docs/llm-model-eval.md`](docs/llm-model-eval.md).
+- **Fail-loud observability & cost guard:** Every run writes model used, API calls made, cache hits, and fallback counts to `$GITHUB_STEP_SUMMARY` and emits a `::warning::` annotation if the fallback rate exceeds `10%`. `inputs_hash` excludes volatile fields and buckets kickoff timing into `pre_24h` / `t24h` / `t1h` windows so 20–30 min matchday crons never regenerate unchanged fixtures.
 
 Workflows:
 - **`.github/workflows/daily-refresh.yml`** (`04:00 UTC` daily): Full strict ETL + Elo + availability + 18-day prediction refresh + post-match evaluation + contract validation.
