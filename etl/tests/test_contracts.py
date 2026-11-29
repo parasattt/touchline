@@ -34,16 +34,24 @@ def _build_validators() -> dict[str, Draft202012Validator]:
     return validators
 
 
+REQUIRED_SCHEMAS = {
+    "accuracy",
+    "club",
+    "clubs-index",
+    "match",
+    "matchweek",
+    "meta",
+}
+OPTIONAL_SCHEMAS = {"model-card"}
+
+
 def test_contract_examples_validate_cleanly() -> None:
     validators = _build_validators()
-    assert set(validators.keys()) == {
-        "accuracy",
-        "club",
-        "clubs-index",
-        "match",
-        "matchweek",
-        "meta",
-    }
+    found = set(validators.keys())
+    assert REQUIRED_SCHEMAS.issubset(found), f"Missing required schemas: {REQUIRED_SCHEMAS - found}"
+    assert found.issubset(REQUIRED_SCHEMAS | OPTIONAL_SCHEMAS), (
+        f"Unexpected schemas: {found - (REQUIRED_SCHEMAS | OPTIONAL_SCHEMAS)}"
+    )
     for name, validator in validators.items():
         example_path = CONTRACTS_DIR / "examples" / f"{name}.json"
         example = json.loads(example_path.read_text(encoding="utf-8"))
@@ -176,3 +184,6 @@ def test_real_generated_exports_validate_against_contracts() -> None:
         validators["matchweek"].validate(json.loads(mw_file.read_text(encoding="utf-8")))
     for match_file in sorted((DEFAULT_EXPORTS_DIR / "match").glob("*.json")):
         validators["match"].validate(json.loads(match_file.read_text(encoding="utf-8")))
+    model_card_path = DEFAULT_EXPORTS_DIR / "model-card.json"
+    if "model-card" in validators and model_card_path.exists():
+        validators["model-card"].validate(json.loads(model_card_path.read_text(encoding="utf-8")))
