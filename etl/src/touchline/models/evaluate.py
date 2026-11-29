@@ -26,6 +26,11 @@ from typing import Any
 from touchline.config import COMPETITIONS_BY_ID
 from touchline.db.store import TouchlineStore
 from touchline.llm.schemas import SUPPORTED_LANGS, SupportedLang
+from touchline.models.confidence import (
+    classify_confidence_tier,
+    compute_scoreline_entropy,
+    resolve_predicted_score_probability,
+)
 from touchline.models.metrics import (
     OutcomeProbs,
     brier_score_single,
@@ -403,16 +408,25 @@ def build_exported_predictions_map(
         anchor_out = anchor_env["output"]
         snap = anchor_env.get("baseline_snapshot") or {}
 
-        # Merge why across en/kk/ru
+        # Merge why and why_source across en/kk/ru
         why_map: dict[str, str | None] = {}
+        why_source_map: dict[str, str | None] = {}
         parsed_by_lang: dict[SupportedLang, dict[str, Any]] = {}
         for lg in SUPPORTED_LANGS:
             if lg in lang_rows:
-                parsed = json.loads(str(lang_rows[lg]["payload_json"]))["output"]
+                lg_env = json.loads(str(lang_rows[lg]["payload_json"]))
+                parsed = lg_env["output"]
                 parsed_by_lang[lg] = parsed
                 why_map[lg] = str(parsed["why"])
+                raw_src = lg_env.get("why_source")
+                if raw_src in {"llm", "template"}:
+                    why_source_map[lg] = str(raw_src)
+                else:
+                    used_fb = bool(lg_env.get("used_fallback", False))
+                    why_source_map[lg] = "template" if used_fb else "llm"
             else:
                 why_map[lg] = None
+                why_source_map[lg] = None
 
         # Merge key_factors across languages
         anchor_factors = anchor_out.get("key_factors") or []
@@ -475,6 +489,21 @@ def build_exported_predictions_map(
             ),
             4,
         )
+        raw_tier = snap.get("confidence_tier")
+        if raw_tier in {"low", "medium", "high"}:
+            confidence_tier = str(raw_tier)
+        else:
+            ent = float(
+                snap.get(
+                    "scoreline_entropy",
+                    compute_scoreline_entropy(top_scorelines=top_sorted),
+                )
+            )
+            confidence_tier = classify_confidence_tier(probs_rounded, scoreline_entropy=ent)
+        predicted_score_probability = resolve_predicted_score_probability(
+            (int(ps["home"]), int(ps["away"])),
+            top_sorted,
+        )
 
         scorers_contract = [
             {
@@ -506,13 +535,16 @@ def build_exported_predictions_map(
             "predicted_score": {"home": int(ps["home"]), "away": int(ps["away"])},
             "probabilities": probs_rounded,
             "top_scorelines": top_sorted,
+            "predicted_score_probability": predicted_score_probability,
             "expected_goals": {
                 "home": round(float(xg["home"]), 3),
                 "away": round(float(xg["away"]), 3),
             },
             "confidence": confidence,
+            "confidence_tier": confidence_tier,
             "key_factors": merged_factors,
             "why": why_map,
+            "why_source": why_source_map,
             "predicted_scorers": scorers_contract,
             "lineup_status": lineup_status,
             "lineups": lineups,

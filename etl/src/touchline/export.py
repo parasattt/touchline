@@ -24,6 +24,7 @@ from touchline.models.evaluate import (
     build_prediction_vs_actual_map,
     evaluate_finished_predictions,
 )
+from touchline.models.model_card import build_or_load_model_card
 
 logger = logging.getLogger(__name__)
 DEFAULT_EXPORTS_DIR = DATA_DIR / "exports"
@@ -184,6 +185,7 @@ def export_static_site(
     matchweek_seasons: tuple[str, ...] = HISTORY_SEASONS,
     match_detail_seasons: tuple[str, ...] = (CURRENT_SEASON,),
     generated_at: str | None = None,
+    model_card: dict[str, Any] | None = None,
 ) -> dict[str, int]:
     """Export static JSON files to `exports_dir` conforming to `/contracts/*.schema.json`."""
     now_utc = generated_at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -195,6 +197,7 @@ def export_static_site(
         "matchweeks": 0,
         "matches": 0,
         "accuracy": 0,
+        "model_card": 0,
     }
 
     # 1. Load all clubs & aliases
@@ -594,6 +597,7 @@ def export_static_site(
 
         match_payload = {
             "schema_version": 1,
+            "schema_minor_version": 1,
             **fixture,
             "events": events_block,
             "observations": {
@@ -613,6 +617,16 @@ def export_static_site(
     accuracy_payload = build_accuracy_payload(store, generated_at=now_utc)
     _write_json(exports_dir / "accuracy.json", accuracy_payload)
     written["accuracy"] = 1
+
+    # 9. Export model-card.json when walk-forward backtest data is available (zero odds)
+    resolved_card = (
+        model_card
+        if model_card is not None
+        else build_or_load_model_card(store, generated_at=now_utc)
+    )
+    if resolved_card is not None:
+        _write_json(exports_dir / "model-card.json", resolved_card)
+        written["model_card"] = 1
 
     logger.info("Exported static JSON artifacts to %s: %s", exports_dir, written)
     return written
