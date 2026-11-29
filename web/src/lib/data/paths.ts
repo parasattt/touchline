@@ -1,6 +1,6 @@
 import { leagueCodes, type ExportKind, type LeagueCode } from "./types.ts";
 
-export type RootKind = "meta" | "clubs-index" | "accuracy";
+export type RootKind = "meta" | "clubs-index" | "accuracy" | "model-card";
 
 const slug = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const id = "[A-Za-z0-9][A-Za-z0-9_-]{0,127}";
@@ -21,10 +21,15 @@ const patterns = {
   ),
 };
 
-export const rootFiles = {
+export const requiredRootFiles = {
   "meta.json": "meta",
   "clubs-index.json": "clubs-index",
   "accuracy.json": "accuracy",
+} satisfies Record<string, RootKind>;
+
+const rootFiles = {
+  ...requiredRootFiles,
+  "model-card.json": "model-card",
 } satisfies Record<string, RootKind>;
 
 export function rootPath(kind: RootKind) {

@@ -52,6 +52,7 @@ describe("Touchline exports", () => {
       match: 1,
       matchweek: 1,
       accuracy: 1,
+      "model-card": 0,
     });
     expect(
       store.match("match-example-13").observations.shot_xg.values,
@@ -121,6 +122,61 @@ describe("Touchline exports", () => {
     expect(() => store.validateAll()).toThrow(/probabilities must sum to 1/);
   });
 
+  it("accepts legacy matches without a minor version", () => {
+    const match = store.match("match-example-13");
+    delete match.schema_minor_version;
+    if (!match.prediction) throw new Error("Missing example prediction");
+    delete match.prediction.why_source;
+    delete match.prediction.confidence_tier;
+    delete match.prediction.predicted_score_probability;
+    writeFileSync(join(dataDir, examples.match), JSON.stringify(match));
+    expect(store.validateAll().match).toBe(1);
+  });
+
+  it("validates provenance and the explicit scoreline probability", () => {
+    const match = store.match("match-example-13");
+    const prediction = match.prediction;
+    if (!prediction?.why_source) throw new Error("Missing example provenance");
+    prediction.why_source.en = null;
+    const path = join(dataDir, examples.match);
+    writeFileSync(path, JSON.stringify(match));
+    expect(() => store.match(match.id)).toThrow(/why_source/);
+
+    prediction.why_source.en = "template";
+    prediction.predicted_score_probability = 0.9;
+    writeFileSync(path, JSON.stringify(match));
+    expect(() => store.match(match.id)).toThrow(
+      /disagrees with its top scoreline/,
+    );
+
+    delete prediction.predicted_score_probability;
+    writeFileSync(path, JSON.stringify(match));
+    expect(() => store.match(match.id)).toThrow(/predicted_score_probability/);
+  });
+
+  it("validates a model card when present and rejects unknown metrics", () => {
+    const path = join(dataDir, "model-card.json");
+    copyFileSync(join(schemaDir, "examples", "model-card.json"), path);
+    expect(store.validateAll()["model-card"]).toBe(1);
+    const card = store.root("model-card");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        ...card,
+        headline_metrics: {
+          ...card.headline_metrics,
+          unknown_benchmark: 0.55,
+        },
+      }),
+    );
+    expect(() => store.root("model-card")).toThrow(/unevaluated properties/);
+
+    card.confidence_tiers.low.n = 0;
+    card.confidence_tiers.low.observed_hit_rate = null;
+    writeFileSync(path, JSON.stringify(card));
+    expect(() => store.root("model-card")).toThrow(/group counts disagree/);
+  });
+
   it("validates the checked-in sample exports", () => {
     const fixtureDir = fileURLToPath(
       new URL("../fixtures/exports/", import.meta.url),
@@ -128,7 +184,12 @@ describe("Touchline exports", () => {
     expect(resolveDataSource(fixtureDir).sample).toBe(true);
     expect(
       createExportStore({ dataDir: fixtureDir, schemaDir }).validateAll(),
-    ).toEqual({ ...store.validateAll(), match: 2, matchweek: 3 });
+    ).toEqual({
+      ...store.validateAll(),
+      match: 2,
+      matchweek: 3,
+      "model-card": 1,
+    });
   });
 
   it("rejects marked exports in production, including through symlinks", () => {

@@ -7,6 +7,7 @@ type Score = Record<Side, number>;
 type Probabilities = { home_win: number; draw: number; away_win: number };
 type Player = { id: string; name: string };
 type Localized<T> = Record<"en" | "kk" | "ru", T>;
+export type ConfidenceTier = "low" | "medium" | "high";
 
 export type ClubRef = {
   id: string;
@@ -95,10 +96,13 @@ type XI = {
 
 type Prediction = Preview & {
   generated_at: string;
+  predicted_score_probability?: number;
+  confidence_tier?: ConfidenceTier;
   top_scorelines: { score: Score; probability: number }[];
   expected_goals: Record<Side, number>;
   key_factors: { id: string; label: Localized<string> }[];
   why: Localized<string | null>;
+  why_source?: Localized<"llm" | "template" | null>;
   predicted_scorers:
     (Time & { player: Player; team: Side; confidence: number })[] | null;
   lineup_status: "probable" | "confirmed" | null;
@@ -127,6 +131,7 @@ type Comparison = {
 
 export type Match = Version &
   Fixture & {
+    schema_minor_version?: 1;
     events: Coverage<MatchEvent>;
     observations: {
       shot_xg: Coverage<
@@ -165,7 +170,38 @@ export type Accuracy = Version & {
   })[];
 };
 
+type ModelMetrics = {
+  outcome_accuracy: number;
+  exact_score_top1_hit_rate: number;
+  exact_score_top3_hit_rate: number;
+  log_loss: number;
+  rps: number;
+  always_home_win_accuracy: number;
+};
+
+type BacktestGroup = { n: number; observed_hit_rate: number | null };
+
+export type ModelCard = Version & {
+  schema_minor_version: 1;
+  generated_at: string;
+  backtest_window: {
+    start_date: string;
+    end_date: string;
+    seasons: string[];
+    matches_evaluated: number;
+  };
+  headline_metrics: ModelMetrics;
+  calibration_buckets: (BacktestGroup & {
+    bucket_label: "<45" | "45-55" | "55-65" | "65-75" | ">=75";
+    mean_predicted_probability: number | null;
+  })[];
+  confidence_tiers: Record<ConfidenceTier, BacktestGroup>;
+  per_league: Record<LeagueCode, ModelMetrics & { n: number }>;
+  scorer_minute_validated: boolean;
+};
+
 export type ExportData = {
+  "model-card": ModelCard;
   meta: Version & {
     generated_at: string;
     freshness: Record<

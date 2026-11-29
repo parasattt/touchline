@@ -55,7 +55,8 @@ function fingerprint(directory: string, snapshot: string) {
         break;
       }
       case "accuracy":
-        (value as ExportData["accuracy"]).generated_at = "";
+      case "model-card":
+        (value as ExportData["accuracy" | "model-card"]).generated_at = "";
     }
     hash.update(path).update("\0");
     hash

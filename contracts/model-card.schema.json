@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://touchline.example/contracts/v1/model-card.schema.json",
+  "title": "Touchline model card",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "schema_minor_version", "generated_at", "backtest_window", "headline_metrics", "calibration_buckets", "confidence_tiers", "per_league", "scorer_minute_validated"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "schema_minor_version": {"const": 1},
+    "generated_at": {"$ref": "definitions.json#/$defs/utc_timestamp"},
+    "backtest_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_date", "end_date", "seasons", "matches_evaluated"],
+      "properties": {
+        "start_date": {"type": "string", "format": "date"},
+        "end_date": {"type": "string", "format": "date"},
+        "seasons": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "definitions.json#/$defs/season"}},
+        "matches_evaluated": {"type": "integer", "minimum": 1}
+      }
+    },
+    "headline_metrics": {"$ref": "#/$defs/headline"},
+    "calibration_buckets": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {"$ref": "#/$defs/bucket"}
+    },
+    "confidence_tiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["low", "medium", "high"],
+      "properties": {
+        "low": {"$ref": "#/$defs/tier"},
+        "medium": {"$ref": "#/$defs/tier"},
+        "high": {"$ref": "#/$defs/tier"}
+      }
+    },
+    "per_league": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["PL", "PD", "BL1", "SA", "FL1"],
+      "properties": {
+        "PL": {"$ref": "#/$defs/league"},
+        "PD": {"$ref": "#/$defs/league"},
+        "BL1": {"$ref": "#/$defs/league"},
+        "SA": {"$ref": "#/$defs/league"},
+        "FL1": {"$ref": "#/$defs/league"}
+      }
+    },
+    "scorer_minute_validated": {"type": "boolean"}
+  },
+  "$defs": {
+    "metrics": {
+      "type": "object",
+      "required": ["outcome_accuracy", "exact_score_top1_hit_rate", "exact_score_top3_hit_rate", "log_loss", "rps", "always_home_win_accuracy"],
+      "properties": {
+        "outcome_accuracy": {"$ref": "definitions.json#/$defs/probability"},
+        "exact_score_top1_hit_rate": {"$ref": "definitions.json#/$defs/probability"},
+        "exact_score_top3_hit_rate": {"$ref": "definitions.json#/$defs/probability"},
+        "log_loss": {"type": "number", "minimum": 0},
+        "rps": {"$ref": "definitions.json#/$defs/rps"},
+        "always_home_win_accuracy": {"$ref": "definitions.json#/$defs/probability"}
+      }
+    },
+    "headline": {"$ref": "#/$defs/metrics", "unevaluatedProperties": false},
+    "league": {
+      "$ref": "#/$defs/metrics",
+      "required": ["n"],
+      "properties": {"n": {"type": "integer", "minimum": 1}},
+      "unevaluatedProperties": false
+    },
+    "tier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "observed_hit_rate"],
+      "properties": {
+        "n": {"type": "integer", "minimum": 0},
+        "observed_hit_rate": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      },
+      "if": {"properties": {"n": {"const": 0}}},
+      "then": {"properties": {"observed_hit_rate": {"type": "null"}}},
+      "else": {"properties": {"observed_hit_rate": {"type": "number"}}}
+    },
+    "bucket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bucket_label", "n", "mean_predicted_probability", "observed_hit_rate"],
+      "properties": {
+        "bucket_label": {"enum": ["<45", "45-55", "55-65", "65-75", ">=75"]},
+        "n": {"type": "integer", "minimum": 0},
+        "mean_predicted_probability": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "observed_hit_rate": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      },
+      "if": {"properties": {"n": {"const": 0}}},
+      "then": {"properties": {"mean_predicted_probability": {"type": "null"}, "observed_hit_rate": {"type": "null"}}},
+      "else": {"properties": {"mean_predicted_probability": {"type": "number"}, "observed_hit_rate": {"type": "number"}}}
+    }
+  }
+}

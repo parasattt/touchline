@@ -1,6 +1,6 @@
 # Touchline export contracts
 
-Version 1 uses JSON Schema Draft 2020-12. Every export has the integer `schema_version: 1`. Validate against the schema before publishing or building the web app. Enable `date-time` format assertions and register [`definitions.json`](definitions.json) by its `$id` before resolving references. The URI is a schema identifier for offline resolution. Breaking changes require a version bump and a handoff entry in [`docs/COORDINATION.md`](../docs/COORDINATION.md).
+Version 1 uses JSON Schema Draft 2020-12. Every export has the integer `schema_version: 1`. Version 1.1 adds `schema_minor_version: 1` to the model card and new match exports. The web accepts legacy matches without that field. Validate against the schema before publishing or building the web app. Enable date and date-time format assertions and register [`definitions.json`](definitions.json) by its `$id` before resolving references. The URI is a schema identifier for offline resolution. Breaking changes require a version bump and a handoff entry in [`docs/COORDINATION.md`](../docs/COORDINATION.md).
 
 The export paths below are relative to `TOUCHLINE_DATA_DIR`, which defaults to `../data/exports` relative to `web/`. The examples describe fictional clubs, players, and fixtures. They are for contract validation and documentation only.
 
@@ -12,6 +12,7 @@ The export paths below are relative to `TOUCHLINE_DATA_DIR`, which defaults to `
 | `match/{id}.json` | [Match detail](match.schema.json) | [match.json](examples/match.json) |
 | `league/{code}/{season}/matchweek-{n}.json` | [Matchweek](matchweek.schema.json) | [matchweek.json](examples/matchweek.json) |
 | `accuracy.json` | [Accuracy](accuracy.schema.json) | [accuracy.json](examples/accuracy.json) |
+| `model-card.json` (optional) | [Model card](model-card.schema.json) | [model-card.json](examples/model-card.json) |
 
 ## Shared conventions
 
@@ -32,7 +33,14 @@ The export paths below are relative to `TOUCHLINE_DATA_DIR`, which defaults to `
 - `events` is a chronological collection of goals, substitutions, and cards. Teams use the match-relative values `home` and `away`. For an own goal, `team` is the side credited with the goal and `player` is the player who scored it. Use `null` for an unidentified player and `unknown` for an unclassified goal or card. Use regulation minutes 0–90 and a separate `added_time` for stoppage time. For example, 90+4 uses `minute: 90` and `added_time: 4`. Set `added_time` to `null` if no added time is reported.
 - `observations` contains independent coverage for shot xG, player xG, player xA, injuries, and suspensions. Each collection and the event timeline use `{ availability, values }`. Use `available` for complete coverage, `partial` for incomplete coverage, and `unavailable` with `values: null` when the data is missing. Injuries and suspensions also support `estimated` when the published list includes inferred absences. An empty `values` array means the source reported no entries within the stated coverage. For player xG and xA, `value` is the player's match total for that metric.
 - `prediction: null` means there is no forecast. `expected_goals` contains model estimates per team. `top_scorelines` is ordered from highest to lowest probability and can represent a subset of the score distribution. `confidence` is the model's confidence for the overall prediction. `key_factors` uses stable IDs and localized labels. `why` has `en`, `kk`, and `ru` keys with two or three sentences per available language and `null` when a language was unavailable. `predicted_scorers: null` denotes an unavailable scorer forecast. An empty array denotes a supplied forecast with no scorer picked.
+- A version 1.1 forecast also includes `why_source`, `confidence_tier`, and `predicted_score_probability`. For each language, `why_source` is `llm` or `template` when the explanation exists and `null` when its text is unavailable. The ETL derives `confidence_tier` from backtest-calibrated rules and retains the numeric `confidence`. The exact score probability agrees with the matching entry in `top_scorelines` when present.
 - `prediction.data_gaps` lists missing, partial, or estimated inputs at forecast time. Current observation coverage can change after the forecast. A provided XI contains 11 players. Pitch placement uses `line` from the goalkeeper's line (0) toward the forwards, and one-based `slot` within each line, from the team's left to right in its direction of play. Use `null` for an unknown XI, formation, position, pitch placement, start probability, or Form Rating. `lineup_status` is `confirmed` when every supplied XI is verified, `probable` when any supplied XI is estimated, and `null` when both XIs are unavailable. Form Ratings are on a 0–10 scale.
+
+## Model card
+
+- Publish `model-card.json` when walk-forward backtest metrics are available. Use inclusive UTC calendar dates and report the number of evaluated matches in `backtest_window.matches_evaluated`.
+- Publish calibration buckets in ascending order using `<45`, `45-55`, `55-65`, `65-75`, and `>=75`. Each lower bound is inclusive and each upper bound is exclusive. Represent empty buckets and confidence tiers with `n: 0` and null rates or means.
+- Calibration buckets, confidence tiers, and per-league group counts each sum to `matches_evaluated`. Use the always-home-win baseline for context. Set `scorer_minute_validated` to `false` unless walk-forward evidence supports that forecast.
 
 ## Matchweeks and evaluation
 

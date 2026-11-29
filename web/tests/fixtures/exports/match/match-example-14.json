@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "schema_minor_version": 1,
   "id": "match-example-14",
   "competition_id": "PL",
   "competition_type": "league",
@@ -55,6 +56,7 @@
       "home": 1,
       "away": 2
     },
+    "predicted_score_probability": 0.14,
     "probabilities": {
       "home_win": 0.29,
       "draw": 0.26,
@@ -74,12 +76,14 @@
       "home": 1.09,
       "away": 1.63
     },
+    "confidence_tier": "medium",
     "key_factors": [],
     "why": {
       "en": null,
       "kk": null,
       "ru": null
     },
+    "why_source": { "en": null, "kk": null, "ru": null },
     "predicted_scorers": null,
     "lineup_status": null,
     "lineups": {
