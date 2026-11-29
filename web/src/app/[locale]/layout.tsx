@@ -7,6 +7,7 @@ import {
   AppShell,
   type AppShellLabels,
 } from "@/components/app-shell/app-shell";
+import { ClubsProvider } from "@/components/clubs-context";
 import { AmbientBackdrop, MotionProvider } from "@/components/design-system";
 import { TouchlineTheme } from "@/components/theme";
 import { Link } from "@/i18n/navigation";
@@ -96,10 +97,10 @@ export default async function LocaleLayout({
     },
   };
 
-  return (
-    <html lang={locale} suppressHydrationWarning>
-      <body
-        className={[
+  const fontClasses =
+    locale === "en"
+      ? [display.variable, displayLatinExtended.variable, ui.variable]
+      : [
           display.variable,
           displayLatinExtended.variable,
           displayCyrillic.variable,
@@ -107,52 +108,56 @@ export default async function LocaleLayout({
           ui.variable,
           uiCyrillic.variable,
           uiCyrillicExtended.variable,
-        ].join(" ")}
-      >
+        ];
+
+  return (
+    <html lang={locale} suppressHydrationWarning>
+      <body className={fontClasses.join(" ")}>
         <NextIntlClientProvider messages={null}>
           <TouchlineTheme>
             <MotionProvider>
-              <AmbientBackdrop />
-              <a className="skip-link" href="#main-content">
-                {t("skip")}
-              </a>
-              {showSampleBanner && (
-                <p
-                  lang="en"
-                  className="bg-amber-300 px-5 py-2 text-center text-sm font-bold tracking-wide text-amber-950"
+              <ClubsProvider clubs={clubs}>
+                <AmbientBackdrop />
+                <a className="skip-link" href="#main-content">
+                  {t("skip")}
+                </a>
+                {showSampleBanner && (
+                  <p
+                    lang="en"
+                    className="bg-amber-300 px-5 py-2 text-center text-sm font-bold tracking-wide text-amber-950"
+                  >
+                    SAMPLE DATA
+                  </p>
+                )}
+                <AppShell
+                  locale={locale}
+                  leagues={leagues}
+                  labels={shellLabels}
+                />
+                <main
+                  id="main-content"
+                  className="site-width flex flex-1 items-center"
+                  tabIndex={-1}
                 >
-                  SAMPLE DATA
-                </p>
-              )}
-              <AppShell
-                locale={locale}
-                clubs={clubs}
-                leagues={leagues}
-                labels={shellLabels}
-              />
-              <main
-                id="main-content"
-                className="site-width flex flex-1 items-center"
-                tabIndex={-1}
-              >
-                {children}
-              </main>
-              <footer className="site-footer">
-                <div className="site-width site-footer-content">
-                  <div>
-                    <p>{t("disclaimer")}</p>
-                    <p className="mt-2">{t("sources")}</p>
+                  {children}
+                </main>
+                <footer className="site-footer">
+                  <div className="site-width site-footer-content">
+                    <div>
+                      <p>{t("disclaimer")}</p>
+                      <p className="mt-2">{t("sources")}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-2 text-primary">
+                      <Link href="/accuracy" className="hover:underline">
+                        {t("accuracy")}
+                      </Link>
+                      <Link href="/about-the-model" className="hover:underline">
+                        {model("title")}
+                      </Link>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-2 text-primary">
-                    <Link href="/accuracy" className="hover:underline">
-                      {t("accuracy")}
-                    </Link>
-                    <Link href="/about-the-model" className="hover:underline">
-                      {model("title")}
-                    </Link>
-                  </div>
-                </div>
-              </footer>
+                </footer>
+              </ClubsProvider>
             </MotionProvider>
           </TouchlineTheme>
         </NextIntlClientProvider>

@@ -83,8 +83,9 @@ test("uses the Kazakh forecast and unavailable labels", async ({ page }) => {
 test("opens a scheduled match from the home-page preview", async ({ page }) => {
   await page.goto("/en");
   await page
-    .getByRole("region", { name: "Featured fixtures" })
+    .getByRole("region", { name: "Next up" })
     .getByRole("link")
+    .first()
     .click();
   await expect(page).toHaveURL(/\/matches\/match-example-14$/);
   await expect(page.locator(".match-score")).toContainText("1–2");

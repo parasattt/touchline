@@ -5,7 +5,7 @@ export const display = localFont({
   weight: "100 900",
   variable: "--type-display",
   display: "swap",
-  adjustFontFallback: false,
+  adjustFontFallback: "Arial",
   declarations: [
     {
       prop: "unicode-range",
@@ -67,7 +67,7 @@ export const ui = localFont({
   weight: "100 900",
   variable: "--type-ui",
   display: "swap",
-  adjustFontFallback: false,
+  adjustFontFallback: "Arial",
   declarations: [
     {
       prop: "unicode-range",
