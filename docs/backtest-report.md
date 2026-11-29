@@ -14,6 +14,7 @@
   - **Multi-class Brier Score:** `0.58928` vs Plain Elo `0.59082`.
   - **Calibration ECE:** `0.0097` (vs Plain Elo `0.0112`).
 - **Offline market closing-odds benchmark** (strictly offline reference from `match_odds_offline`, never displayed or exported): Log Loss `0.96910`, RPS `0.19552`, Brier `0.57638`.
+- **Honest expectation baseline (`data/exports/model-card.json`, zero odds):** Across `n = 3,504` matches, the model predicts the match outcome correctly **52.54%** of the time (vs **43.01%** for always picking the home team), hits the exact top-1 scoreline **12.10%** of the time (~1 in 8), and includes the exact scoreline in its top-3 **32.76%** of the time (~1 in 3). Scorer/minute timelines are **not** backtested (`scorer_minute_validated = false` because historical `match_events`/`appearances` exist only for `2026-27`, not `2024-25`–`2025-26`) and are framed strictly as an illustrative scenario.
 
 ![Calibration Reliability and League RPS Comparison](calibration-plot.png)
 
@@ -28,6 +29,34 @@
 | Pure Dixon-Coles (`penaltyblog`) | 3,504 | **0.99514** | **0.20291** | 0.59273 | 52.14% | 12.24% | 0.0098 |
 | Bivariate Poisson (`penaltyblog`) | 3,504 | **0.99667** | **0.20303** | 0.59300 | 52.03% | 11.82% | 0.0125 |
 | *Offline Market Closing Odds (ceiling ref)* | 3,504 | **0.96910** | **0.19552** | 0.57638 | 54.11% | — | 0.0096 |
+
+### 2.1 Calibration Buckets & Deterministic Confidence Tiers (`model-card.json`)
+
+Top-outcome probability buckets (`[lo, hi)`) across `n = 3,504` walk-forward matches (`2024-08-15` to `2026-05-24`):
+
+| Predicted Top-Outcome Bucket | Matches (`n`) | Mean Predicted Prob | Observed Hit Rate |
+|---|---:|---:|---:|
+| `<45%` | 1,153 | 40.41% | 41.46% |
+| `45–55%` | 1,043 | 49.65% | 48.23% |
+| `55–65%` | 708 | 59.66% | 58.33% |
+| `65–75%` | 400 | 69.06% | 71.00% |
+| `>=75%` | 200 | 80.50% | 81.50% |
+
+Deterministic confidence tiers are computed strictly by the statistical layer (`touchline.models.confidence.classify_confidence_tier`, never set or overridden by the LLM) from `(top_outcome_prob, scoreline_entropy)`:
+- **`high`**: `top_prob >= 0.62` and `scoreline_entropy <= 3.05` → `n = 610`, observed hit rate **72.13%**
+- **`medium`**: `top_prob >= 0.48` and `scoreline_entropy <= 3.15` → `n = 1,277`, observed hit rate **53.64%**
+- **`low`**: all remaining fixtures → `n = 1,617`, observed hit rate **44.28%**
+
+Exact-score top-1 vs top-3 hit rate and always-home-win context by league (`2024-25` + `2025-26`):
+
+| League | Matches | Outcome Acc | Always-Home Acc | Exact Top-1 | Exact Top-3 |
+|---|---:|---:|---:|---:|---:|
+| **PL** | 760 | 50.66% | 41.71% | 11.84% | 31.84% |
+| **PD** | 760 | 53.16% | 46.71% | 15.13% | 39.47% |
+| **BL1** | 612 | 52.61% | 41.18% | 9.48% | 24.51% |
+| **SA** | 760 | 52.24% | 39.34% | 12.50% | 36.84% |
+| **FL1** | 612 | 54.41% | 46.41% | 10.78% | 28.76% |
+| **All Top-5** | **3,504** | **52.54%** | **43.01%** | **12.10%** | **32.76%** |
 
 ---
 

@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from touchline.models.confidence import (
+    ConfidenceTier,
+    classify_confidence_tier,
+    compute_scoreline_entropy,
+    resolve_predicted_score_probability,
+)
 from touchline.models.feature_pack import MatchFeaturePack
 
 SupportedLang = Literal["en", "kk", "ru"]
@@ -20,6 +27,59 @@ _FORBIDDEN_BETTING_RE = re.compile(
     r"букмекер\w*|ставк\w*|коэффициент\w*|бәс\s+тігу)\b",
     re.IGNORECASE,
 )
+_PERCENT_RE = re.compile(
+    r"(\d{1,3}(?:[.,]\d+)?)\s*(?:%|пайыз\w*|процент\w*)",
+    re.IGNORECASE,
+)
+_ILLUSTRATIVE_SCENARIO_RE: dict[SupportedLang, re.Pattern[str]] = {
+    "en": re.compile(
+        r"\b(illustrative\s+scenario|illustrative\s+(?:scorer|goal|minute|timeline|example)"
+        r"|scenario\s+is\s+illustrative)\b",
+        re.IGNORECASE,
+    ),
+    "ru": re.compile(
+        r"(иллюстративн\w+\s+(?:сценар\w*|прогноз\w*|вариант\w*|пример\w*)"
+        r"|условн\w+\s+сценар\w*|ориентировочн\w+\s+сценар\w*)",
+        re.IGNORECASE,
+    ),
+    "kk": re.compile(
+        r"(иллюстратив\w*\s+сценар\w*|иллюстрац\w+\s+сценар\w*"
+        r"|көрнекі\s+сценар\w*|шартты\s+сценар\w*|болжамды\s+көрнекі\s+сценар\w*)",
+        re.IGNORECASE,
+    ),
+}
+_OVERCONFIDENT_CERTAINTY_RE: dict[SupportedLang, re.Pattern[str]] = {
+    "en": re.compile(
+        r"\b(will\s+(?:definitely\s+|certainly\s+|surely\s+)?win|guaranteed|certain(?:ly)?"
+        r"|sure\s+to\s+win|locked\s+in|no\s+doubt|undoubtedly"
+        r"|inevitably\s+win|assured\s+victory)\b",
+        re.IGNORECASE,
+    ),
+    "ru": re.compile(
+        r"(точно\s+(?:побед\w*|выигра\w*|обыгра\w*|возьм\w*)|гарантирован\w*"
+        r"|несомненн\w*|безусловн\w*\s+(?:побед\w*|выигра\w*)"
+        r"|наверняка\s+(?:побед\w*|выигра\w*)|стопроцентн\w*|100\s*%\s*(?:побед\w*|выигра\w*)"
+        r"|обязательно\s+(?:побед\w*|выигра\w*)|без\s+сомнений|неизбежн\w*\s+побед\w*"
+        r"|гарантия\s+побед\w*)",
+        re.IGNORECASE,
+    ),
+    "kk": re.compile(
+        r"(сөзсіз|міндетті\s+түрде\s+жең\w*|кепілді\w*|кепілдендірілген"
+        r"|нақты\s+жең\w*|күмәнсіз|100\s*%\s*жең\w*|анық\s+жең\w*"
+        r"|сенімді\s+түрде\s+жең\w*)",
+        re.IGNORECASE,
+    ),
+}
+_CLAIM_HIGH_CONF_RE: dict[SupportedLang, re.Pattern[str]] = {
+    "en": re.compile(r"\b(high\s+confidence|strong\s+certainty)\b", re.IGNORECASE),
+    "ru": re.compile(r"(высок\w+\s+уверенност\w*)", re.IGNORECASE),
+    "kk": re.compile(r"(жоғары\s+сенімділік\w*)", re.IGNORECASE),
+}
+_CLAIM_LOW_CONF_RE: dict[SupportedLang, re.Pattern[str]] = {
+    "en": re.compile(r"\b(low\s+confidence)\b", re.IGNORECASE),
+    "ru": re.compile(r"(низк\w+\s+уверенност\w*)", re.IGNORECASE),
+    "kk": re.compile(r"(төмен\s+сенімділік\w*)", re.IGNORECASE),
+}
 
 
 class LlmValidationError(ValueError):
@@ -250,6 +310,71 @@ def validate_llm_output_against_feature_pack(
         errors.append(f"why explanation for lang={lang!r} must be written in {lang} (Cyrillic)")
     elif lang == "en" and cyr_count > 5:
         errors.append("why explanation for lang='en' must be written in English")
+
+    # 5. Explanation must cite at least one concrete grounded probability percentage
+    raw_pcts = _PERCENT_RE.findall(output.why)
+    chosen_score_prob = resolve_predicted_score_probability(
+        (output.predicted_score.home, output.predicted_score.away),
+        pack.baseline["top_scorelines"],
+    )
+    allowed_pcts = [
+        float(base_p["home_win"]) * 100.0,
+        float(base_p["draw"]) * 100.0,
+        float(base_p["away_win"]) * 100.0,
+        chosen_score_prob * 100.0,
+    ]
+    parsed_pcts: list[float] = []
+    for raw_num in raw_pcts:
+        with contextlib.suppress(ValueError):
+            parsed_pcts.append(float(raw_num.replace(",", ".")))
+    if not parsed_pcts:
+        errors.append(
+            "why explanation must cite the baseline probabilities (at least one '%' percentage)"
+        )
+    elif not any(abs(cited - target) <= 1.5 for cited in parsed_pcts for target in allowed_pcts):
+        rounded_targets = [round(t) for t in allowed_pcts]
+        errors.append(
+            f"why cited percentages {parsed_pcts} do not match baseline probabilities "
+            f"(expected near {rounded_targets}%)"
+        )
+
+    # 6. Explanation must describe scorers/minutes explicitly as an illustrative scenario
+    if not _ILLUSTRATIVE_SCENARIO_RE[lang].search(output.why):
+        expected_phrase = {
+            "en": "'illustrative scenario'",
+            "ru": "'иллюстративный сценарий'",
+            "kk": "'иллюстративті сценарий'",
+        }[lang]
+        errors.append(
+            f"why explanation must describe projected scorers/minutes as an {expected_phrase}"
+        )
+
+    # 7. Consistency with deterministic confidence_tier & anti-overconfidence guard
+    raw_tier = pack.baseline.get("confidence_tier")
+    if raw_tier in {"low", "medium", "high"}:
+        det_tier: ConfidenceTier = raw_tier
+    else:
+        ent = compute_scoreline_entropy(top_scorelines=pack.baseline["top_scorelines"])
+        det_tier = classify_confidence_tier(base_p, scoreline_entropy=ent)
+
+    if det_tier in {"low", "medium"}:
+        certainty_re = _OVERCONFIDENT_CERTAINTY_RE[lang]
+        if certainty_re.search(output.why):
+            errors.append(
+                f"why explanation uses overconfident certainty language for "
+                f"deterministic confidence_tier={det_tier!r}"
+            )
+        for kf in output.key_factors:
+            if certainty_re.search(kf.label):
+                errors.append(
+                    f"key_factor {kf.id!r} uses overconfident certainty language for "
+                    f"deterministic confidence_tier={det_tier!r}"
+                )
+
+    if det_tier == "low" and _CLAIM_HIGH_CONF_RE[lang].search(output.why):
+        errors.append("why explanation claims high confidence when deterministic tier is 'low'")
+    if det_tier == "high" and _CLAIM_LOW_CONF_RE[lang].search(output.why):
+        errors.append("why explanation claims low confidence when deterministic tier is 'high'")
 
     if errors:
         raise LlmValidationError(errors)

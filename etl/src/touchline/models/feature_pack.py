@@ -23,6 +23,11 @@ from typing import Any, Literal
 
 from touchline.config import COMPETITIONS_BY_ID
 from touchline.db.store import TouchlineStore
+from touchline.models.confidence import (
+    classify_confidence_tier,
+    compute_scoreline_entropy,
+    resolve_predicted_score_probability,
+)
 from touchline.models.dixon_coles import MatchPrediction, TouchlineDixonColesModel
 from touchline.models.form_rating import AppearanceRecord, PlayerFormRating
 from touchline.models.probable_xi import (
@@ -805,7 +810,7 @@ def build_match_feature_pack(
         as_of_date=eff_as_of,
     )
 
-    # Confidence = max outcome probability (normalized clarity indicator in [0.33, 1.0])
+    # Confidence = max outcome probability + deterministic backtest-calibrated tier
     confidence = round(
         max(
             pred.probabilities.home_win,
@@ -814,26 +819,41 @@ def build_match_feature_pack(
         ),
         4,
     )
+    top_scorelines_payload = [
+        {"score": {"home": s[0], "away": s[1]}, "probability": round(p, 6)}
+        for s, p in pred.top_scorelines
+    ]
+    scoreline_entropy = round(
+        compute_scoreline_entropy(pred.score_grid, top_scorelines=pred.top_scorelines), 4
+    )
+    confidence_tier = classify_confidence_tier(
+        pred.probabilities, scoreline_entropy=scoreline_entropy
+    )
+    predicted_score_probability = resolve_predicted_score_probability(
+        pred.predicted_score,
+        top_scorelines_payload,
+        score_grid=pred.score_grid,
+    )
     baseline_dict: dict[str, Any] = {
         "model_name": pred.model_name,
         "predicted_score": {
             "home": pred.predicted_score[0],
             "away": pred.predicted_score[1],
         },
+        "predicted_score_probability": predicted_score_probability,
         "probabilities": {
             "home_win": round(pred.probabilities.home_win, 6),
             "draw": round(pred.probabilities.draw, 6),
             "away_win": round(pred.probabilities.away_win, 6),
         },
-        "top_scorelines": [
-            {"score": {"home": s[0], "away": s[1]}, "probability": round(p, 6)}
-            for s, p in pred.top_scorelines
-        ],
+        "top_scorelines": top_scorelines_payload,
         "expected_goals": {
             "home": round(pred.home_xg, 3),
             "away": round(pred.away_xg, 3),
         },
         "confidence": confidence,
+        "confidence_tier": confidence_tier,
+        "scoreline_entropy": scoreline_entropy,
         "xg_source_used": pred.xg_source_used,
         "dc_weight_used": round(pred.dc_weight_used, 4),
         "xg_weight_used": round(pred.xg_weight_used, 4),

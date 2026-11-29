@@ -179,22 +179,23 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
     if lang == "en":
         if h_pct >= a_pct + 8:
             s1 = (
-                f"{h.club_name} enter as {h_pct}% home favourites against {a.club_name}, "
-                f"carrying an expected-goals edge of {xg_h} to {xg_a}."
+                f"{h.club_name} hold a {h_pct}% home win probability against {a.club_name} "
+                f"({d_pct}% draw, {a_pct}% away), with expected goals at {xg_h}–{xg_a}."
             )
         elif a_pct >= h_pct + 8:
             s1 = (
-                f"{a.club_name} hold a {a_pct}% away advantage over {h.club_name}, "
-                f"with expected goals projected at {xg_a} to {xg_h}."
+                f"{a.club_name} hold a {a_pct}% away win probability over {h.club_name} "
+                f"({d_pct}% draw, {h_pct}% home), with expected goals at {xg_a}–{xg_h}."
             )
         else:
             s1 = (
                 f"Little separates {h.club_name} ({h_pct}%) and {a.club_name} ({a_pct}%), "
-                f"with expected goals closely matched at {xg_h}–{xg_a} and a {d_pct}% draw chance."
+                f"with expected goals at {xg_h}–{xg_a} and a {d_pct}% draw probability."
             )
         s2 = (
-            f"Recent league form stands at {h_form} for {h.short_name} versus {a_form} for "
-            f"{a.short_name}, pointing to {score_txt} as the most likely scoreline."
+            f"Recent league form ({h.short_name}: {h_form}; {a.short_name}: {a_form}) points "
+            f"to {score_txt} as the top scoreline, with scorers and minutes shown as an "
+            "illustrative scenario."
         )
         if recent_miss_note is not None:
             s3 = recent_miss_note[0]
@@ -213,13 +214,13 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
     if lang == "kk":
         if h_pct >= a_pct + 8:
             s1 = (
-                f"{h.club_name} өз алаңында {a.club_name} клубына қарсы {h_pct}% басымдықпен "
-                f"фаворит саналады (күтілетін голдар: {xg_h}–{xg_a})."
+                f"{h.club_name} өз алаңында {a.club_name} клубына қарсы {h_pct}% жеңіс "
+                f"ықтималдығына ие (тең ойын {d_pct}%, қонақтар {a_pct}%; xG: {xg_h}–{xg_a})."
             )
         elif a_pct >= h_pct + 8:
             s1 = (
-                f"{a.club_name} сырт алаңда {h.club_name} командасынан {a_pct}% басымдыққа ие "
-                f"(күтілетін голдар: {xg_h}–{xg_a})."
+                f"{a.club_name} сырт алаңда {h.club_name} командасына қарсы {a_pct}% жеңіс "
+                f"ықтималдығына ие (тең ойын {d_pct}%, алаң иелері {h_pct}%; xG: {xg_h}–{xg_a})."
             )
         else:
             s1 = (
@@ -227,13 +228,14 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
                 f"өте жақын: күтілетін голдар {xg_h}–{xg_a}, тең ойын ықтималдығы {d_pct}%."
             )
         s2 = (
-            f"Соңғы лига матчтарындағы көрсеткіштер ({h.short_name}: {h_form}; "
-            f"{a.short_name}: {a_form}) ең ықтимал есеп ретінде {score_txt} нәтижесін көрсетеді."
+            f"Соңғы лига нәтижелері ({h.short_name}: {h_form}; {a.short_name}: {a_form}) "
+            f"{score_txt} есебін көрсетеді; гол авторлары мен минуттары иллюстративті сценарий "
+            "ретінде берілген."
         )
         if recent_miss_note is not None:
             s3 = recent_miss_note[1]
         elif top_scorer:
-            s3 = f" Шабуылдағы басты қауіп {top_scorer} тарапынан күтіледі."
+            s3 = f" Шабуылдағы негізгі қауіп {top_scorer} тарапынан күтіледі."
         elif abs_names:
             s3 = f" Болжамды құрамда {abs_names[0]} қатысуы күмәнді."
         else:
@@ -243,27 +245,27 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
     # Russian ('ru')
     if h_pct >= a_pct + 8:
         s1 = (
-            f"{h.club_name} подходит к матчу фаворитом дома ({h_pct}% на победу) против "
-            f"{a.club_name} с преимуществом по ожидаемым голам {xg_h} против {xg_a}."
+            f"{h.club_name} имеет {h_pct}% вероятности победы дома против {a.club_name} "
+            f"(ничья {d_pct}%, гости {a_pct}%) при ожидаемых голах {xg_h}–{xg_a}."
         )
     elif a_pct >= h_pct + 8:
         s1 = (
-            f"{a.club_name} имеет преимущество в гостях ({a_pct}% на победу) над "
-            f"{h.club_name}, опережая соперника по ожидаемым голам ({xg_a} против {xg_h})."
+            f"{a.club_name} имеет {a_pct}% вероятности победы в гостях над {h.club_name} "
+            f"(ничья {d_pct}%, хозяева {h_pct}%) при ожидаемых голах {xg_a}–{xg_h}."
         )
     else:
         s1 = (
             f"{h.club_name} ({h_pct}%) и {a.club_name} ({a_pct}%) подходят к встрече с "
-            f"близкими показателями (xG {xg_h}–{xg_a}, вероятность ничьей {d_pct}%)."
+            f"близкими шансами (xG {xg_h}–{xg_a}, вероятность ничьей {d_pct}%)."
         )
     s2 = (
-        f"Текущая форма в лиге ({h.short_name}: {h_form}; {a.short_name}: {a_form}) делает "
-        f"счёт {score_txt} наиболее вероятным сценарием."
+        f"Форма в лиге ({h.short_name}: {h_form}; {a.short_name}: {a_form}) выделяет "
+        f"счёт {score_txt}, а авторы и минуты голов приведены как иллюстративный сценарий."
     )
     if recent_miss_note is not None:
         s3 = recent_miss_note[2]
     elif top_scorer:
-        s3 = f" Главная угроза в атаке исходит от {top_scorer}."
+        s3 = f" Основная угроза в атаке связана с {top_scorer}."
     elif abs_names:
         s3 = f" По оценке доступности состава под вопросом участие {abs_names[0]}."
     else:

@@ -247,6 +247,7 @@ def run_walk_forward_backtest(
     hybrid_config: TouchlineDixonColesConfig | None = None,
     run_elo_tuning: bool = True,
     run_2026_xg_ablation: bool = True,
+    hybrid_only: bool = False,
 ) -> BacktestReport:
     """Execute strict chronological walk-forward backtest across Top-5 European leagues."""
     all_elo_inputs = load_elo_match_inputs(store)
@@ -372,46 +373,44 @@ def run_walk_forward_backtest(
             cur_d = date.fromisoformat(m.match_date)
             if last_fit_date is None or (cur_d - last_fit_date).days >= refit_interval_days:
                 hist = [x for x in comp_matches if x.match_date < m.match_date]
-                elo_model = EloOutcomeModel.fit(
-                    hist, home_advantage=best_elo_cfg.home_advantage, as_of_date=m.match_date
-                )
-                pure_dc_model = TouchlineDixonColesModel.fit(
-                    hist, as_of_date=m.match_date, config=pure_dc_cfg
-                )
-                biv_model = TouchlineDixonColesModel.fit(
-                    hist, as_of_date=m.match_date, config=biv_cfg
-                )
+                if not hybrid_only:
+                    elo_model = EloOutcomeModel.fit(
+                        hist, home_advantage=best_elo_cfg.home_advantage, as_of_date=m.match_date
+                    )
+                    pure_dc_model = TouchlineDixonColesModel.fit(
+                        hist, as_of_date=m.match_date, config=pure_dc_cfg
+                    )
+                    biv_model = TouchlineDixonColesModel.fit(
+                        hist, as_of_date=m.match_date, config=biv_cfg
+                    )
                 hybrid_model = TouchlineDixonColesModel.fit(
                     hist, as_of_date=m.match_date, config=base_hybrid
                 )
                 last_fit_date = cur_d
 
-            assert (
-                elo_model is not None
-                and pure_dc_model is not None
-                and biv_model is not None
-                and hybrid_model is not None
-            )
+            assert hybrid_model is not None
             assert m.home_elo is not None and m.away_elo is not None
 
             prev_clubs = clubs_by_comp_season[(comp.competition_id, _prev_season(m.season_id))]
             is_promoted = (m.home_club_id not in prev_clubs) or (m.away_club_id not in prev_clubs)
 
             preds: dict[str, MatchPrediction] = {
-                "plain_elo": elo_model.predict_match(
-                    m.home_club_id, m.away_club_id, m.home_elo, m.away_elo
-                ),
-                # Pure DC & Bivariate Poisson intentionally omit Elo prior to isolate DC/BP alone
-                "pure_dixon_coles": pure_dc_model.predict(
-                    m.home_club_id, m.away_club_id, home_elo=None, away_elo=None
-                ),
-                "bivariate_poisson": biv_model.predict(
-                    m.home_club_id, m.away_club_id, home_elo=None, away_elo=None
-                ),
                 "touchline_hybrid_dc": hybrid_model.predict(
                     m.home_club_id, m.away_club_id, home_elo=m.home_elo, away_elo=m.away_elo
                 ),
             }
+            if not hybrid_only:
+                assert elo_model is not None and pure_dc_model is not None and biv_model is not None
+                preds["plain_elo"] = elo_model.predict_match(
+                    m.home_club_id, m.away_club_id, m.home_elo, m.away_elo
+                )
+                # Pure DC & Bivariate Poisson intentionally omit Elo prior to isolate DC/BP alone
+                preds["pure_dixon_coles"] = pure_dc_model.predict(
+                    m.home_club_id, m.away_club_id, home_elo=None, away_elo=None
+                )
+                preds["bivariate_poisson"] = biv_model.predict(
+                    m.home_club_id, m.away_club_id, home_elo=None, away_elo=None
+                )
             records.append(
                 BacktestMatchRecord(
                     match_id=m.match_id,
@@ -429,13 +428,17 @@ def run_walk_forward_backtest(
                 )
             )
 
-    model_keys = [
-        "plain_elo",
-        "pure_dixon_coles",
-        "bivariate_poisson",
-        "touchline_hybrid_dc",
-        "offline_market_close",
-    ]
+    model_keys = (
+        ["touchline_hybrid_dc"]
+        if hybrid_only
+        else [
+            "plain_elo",
+            "pure_dixon_coles",
+            "bivariate_poisson",
+            "touchline_hybrid_dc",
+            "offline_market_close",
+        ]
+    )
     overall = _summarize_records(records, model_keys)
 
     by_season: dict[str, dict[str, EvaluationSummary]] = {}

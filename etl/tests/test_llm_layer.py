@@ -299,6 +299,9 @@ def test_trilingual_prediction_validates_against_match_contract(tmp_path: Path) 
         assert set(trilingual.by_lang.keys()) == {"en", "kk", "ru"}
         pred_block = trilingual.contract_prediction
         assert all(pred_block["why"][lang] for lang in ("en", "kk", "ru"))
+        assert pred_block["why_source"] == {"en": "template", "kk": "template", "ru": "template"}
+        assert pred_block["confidence_tier"] == "low"
+        assert pred_block["predicted_score_probability"] == pytest.approx(0.115, abs=1e-6)
         assert len(pred_block["predicted_scorers"]) == 3  # 1-2 predicted score
 
         # Validate complete match document against contracts/match.schema.json
@@ -313,6 +316,7 @@ def test_trilingual_prediction_validates_against_match_contract(tmp_path: Path) 
         )
         full_match_doc = {
             "schema_version": 1,
+            "schema_minor_version": 1,
             "id": "PL_2026-2027_chelsea_vs_arsenal",
             "competition_id": "PL",
             "competition_type": "league",

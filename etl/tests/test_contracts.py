@@ -41,8 +41,9 @@ REQUIRED_SCHEMAS = {
     "match",
     "matchweek",
     "meta",
+    "model-card",
 }
-OPTIONAL_SCHEMAS = {"model-card"}
+OPTIONAL_SCHEMAS: set[str] = set()
 
 
 def test_contract_examples_validate_cleanly() -> None:
@@ -158,6 +159,7 @@ def test_exporter_output_validates_against_all_six_contracts(tmp_path: Path) -> 
         doc = json.loads(match_file.read_text(encoding="utf-8"))
         validators["match"].validate(doc)
         assert doc["id"] == match_file.stem
+        assert doc["schema_minor_version"] == 1
         # Ensure offline odds NEVER leak into public exports
         assert "odds" not in json.dumps(doc).lower()
     store.close()
@@ -185,5 +187,9 @@ def test_real_generated_exports_validate_against_contracts() -> None:
     for match_file in sorted((DEFAULT_EXPORTS_DIR / "match").glob("*.json")):
         validators["match"].validate(json.loads(match_file.read_text(encoding="utf-8")))
     model_card_path = DEFAULT_EXPORTS_DIR / "model-card.json"
-    if "model-card" in validators and model_card_path.exists():
-        validators["model-card"].validate(json.loads(model_card_path.read_text(encoding="utf-8")))
+    if model_card_path.exists():
+        card_doc = json.loads(model_card_path.read_text(encoding="utf-8"))
+        validators["model-card"].validate(card_doc)
+        serialized = json.dumps(card_doc).lower()
+        assert "odds" not in serialized
+        assert "bookmaker" not in serialized

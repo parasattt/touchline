@@ -20,11 +20,16 @@ from touchline.llm.schemas import (
     build_narrative_json_schema,
     validate_llm_output_against_feature_pack,
 )
+from touchline.models.confidence import (
+    classify_confidence_tier,
+    compute_scoreline_entropy,
+    resolve_predicted_score_probability,
+)
 from touchline.models.feature_pack import MatchFeaturePack
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v1.0"
+PROMPT_VERSION = "v1.1"
 PREDICTION_VERSION = "v1"
 WhySource = Literal["llm", "template"]
 
@@ -67,10 +72,17 @@ class TrilingualPredictionResult:
 def build_prompts(pack: MatchFeaturePack, lang: SupportedLang) -> tuple[str, str]:
     """Build strict grounded system & user prompts for a single language."""
     lang_label = _LANG_NAMES[lang]
+    illustrative_phrase = {
+        "en": "illustrative scenario",
+        "ru": "иллюстративный сценарий",
+        "kk": "иллюстративті сценарий",
+    }[lang]
+    det_tier = str(pack.baseline.get("confidence_tier") or "low")
     system_prompt = (
         "You are Touchline's football match analyst. Return ONLY a single valid JSON object "
         "matching the exact schema requested. Never invent statistics, injuries, or players "
         "outside the provided feature pack. Never mention bookmakers, odds, or betting. "
+        "Never add confidence or confidence_tier keys (confidence is strictly deterministic). "
         "Hard invariants:\n"
         "1. predicted_score MUST be one of baseline.top_scorelines (top 5).\n"
         "2. probabilities MUST be copied verbatim from baseline.probabilities.\n"
@@ -84,14 +96,29 @@ def build_prompts(pack: MatchFeaturePack, lang: SupportedLang) -> tuple[str, str
         "grounded facts from the feature pack. Avoid betting/wagering terminology (including "
         "idioms like 'ставка' in Russian). When keeping baseline.predicted_score, reuse the exact "
         "predicted_scorers list from the feature pack verbatim.\n"
-        "5. If recent_prediction_feedback is non-null and records recent missed predictions or "
+        f"5. Honest framing (REQUIRED): In why, cite the baseline outcome probabilities as '%' "
+        f"percentages, stay consistent with the deterministic confidence tier ('{det_tier}'), and "
+        f"explicitly describe projected scorers/minutes using the phrase '{illustrative_phrase}'. "
+        "For 'low' and 'medium' confidence, NEVER use certainty language ('will win', "
+        "'guaranteed', 'certain', 'no doubt', 'точно победит', 'гарантированно', 'сөзсіз жеңеді', "
+        "'кепілді').\n"
+        "6. If recent_prediction_feedback is non-null and records recent missed predictions or "
         "goal-scoring bias for either club, learn from those misses by choosing a calibrated "
         "scoreline inside baseline.top_scorelines and noting upset/vulnerability risk in why "
         "(while keeping probabilities copied verbatim from baseline)."
     )
     payload = pack.to_llm_prompt_dict()
+    base_p = pack.baseline["probabilities"]
+    h_pct = round(float(base_p["home_win"]) * 100)
+    d_pct = round(float(base_p["draw"]) * 100)
+    a_pct = round(float(base_p["away_win"]) * 100)
     user_prompt = (
         f"Target language: {lang_label} (code: {lang}).\n"
+        f"Mandatory `why` checklist: (a) cite baseline probabilities with '%' "
+        f"(home {h_pct}%, draw {d_pct}%, away {a_pct}%), "
+        f"(b) align tone with deterministic confidence_tier='{det_tier}' "
+        "(never use certainty language if low or medium), "
+        f"(c) include the exact phrase '{illustrative_phrase}' for projected scorers/minutes.\n"
         "Required JSON schema:\n"
         '{"predicted_score": {"home": int, "away": int}, '
         '"probabilities": {"home_win": float, "draw": float, "away_win": float}, '
@@ -263,6 +290,22 @@ def generate_localized_prediction(
             fallback_obj.model_dump_json(), pack, lang
         )
 
+    det_entropy = float(
+        pack.baseline.get(
+            "scoreline_entropy",
+            compute_scoreline_entropy(top_scorelines=pack.baseline["top_scorelines"]),
+        )
+    )
+    raw_tier = pack.baseline.get("confidence_tier")
+    det_tier = (
+        raw_tier
+        if raw_tier in {"low", "medium", "high"}
+        else classify_confidence_tier(pack.baseline["probabilities"], scoreline_entropy=det_entropy)
+    )
+    chosen_score_prob = resolve_predicted_score_probability(
+        (validated.predicted_score.home, validated.predicted_score.away),
+        pack.baseline["top_scorelines"],
+    )
     why_source: WhySource = "template" if used_fallback else "llm"
     stored_envelope = {
         "used_fallback": used_fallback,
@@ -273,7 +316,10 @@ def generate_localized_prediction(
             "model_name": pack.baseline.get("model_name"),
             "expected_goals": pack.baseline["expected_goals"],
             "top_scorelines": pack.baseline["top_scorelines"],
+            "predicted_score_probability": chosen_score_prob,
             "confidence": pack.baseline["confidence"],
+            "confidence_tier": det_tier,
+            "scoreline_entropy": det_entropy,
             "lineup_status": pack.lineup_status,
             "lineups": {
                 "home": pack.home_lineup.to_contract_dict() if pack.home_lineup else None,
@@ -345,6 +391,9 @@ def assemble_contract_prediction(
     why_map: dict[str, str | None] = {
         lang: (by_lang[lang].output.why if lang in by_lang else None) for lang in SUPPORTED_LANGS
     }
+    why_source_map: dict[str, WhySource | None] = {
+        lang: (by_lang[lang].why_source if lang in by_lang else None) for lang in SUPPORTED_LANGS
+    }
     scorers_contract = [
         {
             "player": {"id": ev.player_id, "name": ev.player_name},
@@ -355,6 +404,23 @@ def assemble_contract_prediction(
         }
         for ev in anchor.output.predicted_scorers
     ]
+    top_scorelines = pack.baseline["top_scorelines"]
+    pred_score_prob = resolve_predicted_score_probability(
+        (anchor.output.predicted_score.home, anchor.output.predicted_score.away),
+        top_scorelines,
+    )
+    det_entropy = float(
+        pack.baseline.get(
+            "scoreline_entropy",
+            compute_scoreline_entropy(top_scorelines=top_scorelines),
+        )
+    )
+    raw_tier = pack.baseline.get("confidence_tier")
+    det_tier = (
+        raw_tier
+        if raw_tier in {"low", "medium", "high"}
+        else classify_confidence_tier(pack.baseline["probabilities"], scoreline_entropy=det_entropy)
+    )
 
     return {
         "generated_at": anchor.generated_at,
@@ -367,11 +433,14 @@ def assemble_contract_prediction(
             "draw": anchor.output.probabilities.draw,
             "away_win": anchor.output.probabilities.away_win,
         },
-        "top_scorelines": pack.baseline["top_scorelines"],
+        "top_scorelines": top_scorelines,
+        "predicted_score_probability": pred_score_prob,
         "expected_goals": pack.baseline["expected_goals"],
         "confidence": pack.baseline["confidence"],
+        "confidence_tier": det_tier,
         "key_factors": contract_factors,
         "why": why_map,
+        "why_source": why_source_map,
         "predicted_scorers": scorers_contract,
         "lineup_status": pack.lineup_status,
         "lineups": {
