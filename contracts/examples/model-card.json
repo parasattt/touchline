@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "schema_minor_version": 1,
+  "generated_at": "2026-11-29T08:00:00Z",
+  "backtest_window": {
+    "start_date": "2024-08-16",
+    "end_date": "2026-05-24",
+    "seasons": [
+      "2024-2025",
+      "2025-2026"
+    ],
+    "matches_evaluated": 50
+  },
+  "headline_metrics": {
+    "outcome_accuracy": 0.5,
+    "exact_score_top1_hit_rate": 0.1,
+    "exact_score_top3_hit_rate": 0.3,
+    "log_loss": 1.02,
+    "rps": 0.22,
+    "always_home_win_accuracy": 0.4
+  },
+  "calibration_buckets": [
+    {
+      "bucket_label": "<45",
+      "n": 10,
+      "mean_predicted_probability": 0.4,
+      "observed_hit_rate": 0.3
+    },
+    {
+      "bucket_label": "45-55",
+      "n": 10,
+      "mean_predicted_probability": 0.5,
+      "observed_hit_rate": 0.4
+    },
+    {
+      "bucket_label": "55-65",
+      "n": 10,
+      "mean_predicted_probability": 0.6,
+      "observed_hit_rate": 0.5
+    },
+    {
+      "bucket_label": "65-75",
+      "n": 10,
+      "mean_predicted_probability": 0.7,
+      "observed_hit_rate": 0.6
+    },
+    {
+      "bucket_label": ">=75",
+      "n": 10,
+      "mean_predicted_probability": 0.8,
+      "observed_hit_rate": 0.7
+    }
+  ],
+  "confidence_tiers": {
+    "low": {
+      "n": 20,
+      "observed_hit_rate": 0.35
+    },
+    "medium": {
+      "n": 20,
+      "observed_hit_rate": 0.55
+    },
+    "high": {
+      "n": 10,
+      "observed_hit_rate": 0.7
+    }
+  },
+  "per_league": {
+    "PL": {
+      "n": 10,
+      "outcome_accuracy": 0.5,
+      "exact_score_top1_hit_rate": 0.1,
+      "exact_score_top3_hit_rate": 0.3,
+      "log_loss": 1.02,
+      "rps": 0.22,
+      "always_home_win_accuracy": 0.4
+    },
+    "PD": {
+      "n": 10,
+      "outcome_accuracy": 0.5,
+      "exact_score_top1_hit_rate": 0.1,
+      "exact_score_top3_hit_rate": 0.3,
+      "log_loss": 1.02,
+      "rps": 0.22,
+      "always_home_win_accuracy": 0.4
+    },
+    "BL1": {
+      "n": 10,
+      "outcome_accuracy": 0.5,
+      "exact_score_top1_hit_rate": 0.1,
+      "exact_score_top3_hit_rate": 0.3,
+      "log_loss": 1.02,
+      "rps": 0.22,
+      "always_home_win_accuracy": 0.4
+    },
+    "SA": {
+      "n": 10,
+      "outcome_accuracy": 0.5,
+      "exact_score_top1_hit_rate": 0.1,
+      "exact_score_top3_hit_rate": 0.3,
+      "log_loss": 1.02,
+      "rps": 0.22,
+      "always_home_win_accuracy": 0.4
+    },
+    "FL1": {
+      "n": 10,
+      "outcome_accuracy": 0.5,
+      "exact_score_top1_hit_rate": 0.1,
+      "exact_score_top3_hit_rate": 0.3,
+      "log_loss": 1.02,
+      "rps": 0.22,
+      "always_home_win_accuracy": 0.4
+    }
+  },
+  "scorer_minute_validated": false
+}

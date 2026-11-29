@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "schema_minor_version": 1,
   "id": "match-example-13",
   "competition_id": "PL",
   "competition_type": "league",
@@ -97,6 +98,7 @@
       "home": 2,
       "away": 1
     },
+    "predicted_score_probability": 0.12,
     "probabilities": {
       "home_win": 0.55,
       "draw": 0.25,
@@ -123,6 +125,7 @@
       "away": 0.9
     },
     "confidence": 0.66,
+    "confidence_tier": "medium",
     "key_factors": [
       {
         "id": "home_defence",
@@ -138,6 +141,7 @@
       "kk": "«Нортбридж» соңғы үй матчтарында аз гол жіберді. Бұл қорғаныс көрсеткіші оларға сәл басымдық береді.",
       "ru": "«Нортбридж» мало пропускал в последних домашних матчах. Надёжная оборона даёт хозяевам небольшое преимущество."
     },
+    "why_source": {"en": "template", "kk": "template", "ru": "template"},
     "predicted_scorers": [
       {
         "player": {

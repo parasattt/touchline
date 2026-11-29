@@ -6,6 +6,7 @@
   "required": ["schema_version", "events", "observations", "prediction", "prediction_vs_actual"],
   "properties": {
     "schema_version": {"const": 1},
+    "schema_minor_version": {"const": 1},
     "events": {
       "type": "object",
       "additionalProperties": false,
@@ -432,8 +433,10 @@
               "minItems": 1,
               "uniqueItems": true
             },
+            "predicted_score_probability": {"$ref": "definitions.json#/$defs/probability"},
             "expected_goals": {"$ref": "definitions.json#/$defs/expected_goals"},
             "confidence": {"$ref": "definitions.json#/$defs/probability"},
+            "confidence_tier": {"enum": ["low", "medium", "high"]},
             "key_factors": {
               "type": "array",
               "items": {
@@ -479,6 +482,16 @@
                     {"type": "null"}
                   ]
                 }
+              }
+            },
+            "why_source": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["en", "kk", "ru"],
+              "properties": {
+                "en": {"enum": ["llm", "template", null]},
+                "kk": {"enum": ["llm", "template", null]},
+                "ru": {"enum": ["llm", "template", null]}
               }
             },
             "predicted_scorers": {
@@ -685,6 +698,23 @@
               "uniqueItems": true
             }
           },
+          "allOf": [
+            {
+              "if": {"properties": {"why": {"properties": {"en": {"type": "null"}}}}},
+              "then": {"properties": {"why_source": {"properties": {"en": {"type": "null"}}}}},
+              "else": {"properties": {"why_source": {"properties": {"en": {"type": "string"}}}}}
+            },
+            {
+              "if": {"properties": {"why": {"properties": {"kk": {"type": "null"}}}}},
+              "then": {"properties": {"why_source": {"properties": {"kk": {"type": "null"}}}}},
+              "else": {"properties": {"why_source": {"properties": {"kk": {"type": "string"}}}}}
+            },
+            {
+              "if": {"properties": {"why": {"properties": {"ru": {"type": "null"}}}}},
+              "then": {"properties": {"why_source": {"properties": {"ru": {"type": "null"}}}}},
+              "else": {"properties": {"why_source": {"properties": {"ru": {"type": "string"}}}}}
+            }
+          ],
           "if": {
             "type": "object",
             "properties": {
@@ -750,6 +780,18 @@
         },
         {"type": "null"}
       ]
+    }
+  },
+  "if": {"required": ["schema_minor_version"], "properties": {"schema_minor_version": true}},
+  "then": {
+    "properties": {
+      "prediction": {
+        "if": {"type": "object"},
+        "then": {
+          "required": ["why_source", "confidence_tier", "predicted_score_probability"],
+          "properties": {"why_source": true, "confidence_tier": true, "predicted_score_probability": true}
+        }
+      }
     }
   },
   "unevaluatedProperties": false,

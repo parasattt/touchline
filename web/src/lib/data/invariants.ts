@@ -1,6 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import { clubPath, matchPath, matchweekPath } from "./paths.ts";
-import type { Accuracy, ExportData, Fixture, Match } from "./types.ts";
+import type {
+  Accuracy,
+  ExportData,
+  Fixture,
+  Match,
+  ModelCard,
+} from "./types.ts";
 
 const tolerance = 0.000001;
 
@@ -51,6 +57,7 @@ function fixtureSummaries(data: ExportData[keyof ExportData]): Fixture[] {
   if ("events" in data) {
     const {
       schema_version,
+      schema_minor_version,
       events,
       observations,
       prediction,
@@ -60,6 +67,7 @@ function fixtureSummaries(data: ExportData[keyof ExportData]): Fixture[] {
     // The remaining keys are the canonical shared fixture shape.
     void [
       schema_version,
+      schema_minor_version,
       events,
       observations,
       prediction,
@@ -158,6 +166,22 @@ function checkMatch(path: string, match: Match) {
     );
     previousProbability = probability;
   }
+  const predictedScoreline = prediction.top_scorelines.find(
+    ({ score }) =>
+      score.home === prediction.predicted_score.home &&
+      score.away === prediction.predicted_score.away,
+  );
+  if (
+    predictedScoreline &&
+    prediction.predicted_score_probability !== undefined
+  ) {
+    assertData(
+      Math.abs(
+        predictedScoreline.probability - prediction.predicted_score_probability,
+      ) <= tolerance,
+      "Predicted score probability disagrees with its top scoreline entry",
+    );
+  }
   for (const lineup of [prediction.lineups.home, prediction.lineups.away]) {
     if (!lineup) continue;
     unique(lineup.players, ({ player }) => player.id, "lineup player ID");
@@ -204,6 +228,42 @@ function checkAccuracy(accuracy: Accuracy) {
   }
 }
 
+function checkModelCard(card: ModelCard) {
+  const { start_date, end_date, seasons, matches_evaluated } =
+    card.backtest_window;
+  assertData(
+    start_date <= end_date,
+    "Model card backtest start is after its end",
+  );
+  seasons.forEach(checkSeason);
+  const labels = card.calibration_buckets.map(
+    ({ bucket_label }) => bucket_label,
+  );
+  assertData(
+    isDeepStrictEqual(labels, ["<45", "45-55", "55-65", "65-75", ">=75"]),
+    "Model card calibration buckets must appear once in ascending order",
+  );
+  for (const groups of [
+    card.calibration_buckets,
+    Object.values(card.confidence_tiers),
+    Object.values(card.per_league),
+  ]) {
+    assertData(
+      groups.reduce((total, { n }) => total + n, 0) === matches_evaluated,
+      "Model card group counts disagree with matches evaluated",
+    );
+  }
+  for (const metrics of [
+    card.headline_metrics,
+    ...Object.values(card.per_league),
+  ]) {
+    assertData(
+      metrics.exact_score_top1_hit_rate <= metrics.exact_score_top3_hit_rate,
+      "Model card top-one hit rate exceeds its top-three hit rate",
+    );
+  }
+}
+
 export function checkExport(path: string, data: ExportData[keyof ExportData]) {
   if ("clubs" in data) {
     unique(data.clubs, ({ id }) => id, "club ID");
@@ -231,5 +291,7 @@ export function checkExport(path: string, data: ExportData[keyof ExportData]) {
     }
   } else if ("evaluated_predictions" in data) {
     checkAccuracy(data);
+  } else if ("backtest_window" in data) {
+    checkModelCard(data);
   }
 }

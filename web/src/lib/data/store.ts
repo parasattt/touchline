@@ -11,7 +11,7 @@ import {
   exportKind,
   matchPath,
   matchweekPath,
-  rootFiles,
+  requiredRootFiles,
   rootPath,
   type RootKind,
 } from "./paths.ts";
@@ -68,6 +68,7 @@ function compileContracts(schemaDir: string) {
     match: compile("match"),
     matchweek: compile("matchweek"),
     accuracy: compile("accuracy"),
+    "model-card": compile("model-card"),
   };
 }
 
@@ -112,6 +113,7 @@ export function createExportStore(options: Options = {}) {
       match: 0,
       matchweek: 0,
       accuracy: 0,
+      "model-card": 0,
     };
     const recordFixtureCopies = createFixtureInventory();
 
@@ -145,7 +147,7 @@ export function createExportStore(options: Options = {}) {
     }
 
     visit("");
-    for (const [path, kind] of Object.entries(rootFiles)) {
+    for (const [path, kind] of Object.entries(requiredRootFiles)) {
       if (counts[kind] === 0)
         throw new Error(`Missing required export: ${join(dataDir, path)}`);
     }

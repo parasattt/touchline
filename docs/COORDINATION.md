@@ -37,6 +37,8 @@ The markdown "Requests" list is retired. **If you need a change in the other age
 
 Add the newest entry first, including the issue/PR number, branch, checks, and any known gaps.
 
+- **2026-11-29 · Codex · Phase 5 `[C12]` (#54, `codex/issue-54-honest-framing-contracts`).** Added version 1.1 match provenance, deterministic tiers, exact score probabilities, and the optional model card contract. Legacy version 1 match exports still validate. The producer handoff for #55 is in `contracts/README.md`.
+
 - **2026-11-29 · Codex · Phase 5 `[C11]` (#30, `codex/issue-30-vercel-deploy`).** Added a Vercel production workflow downstream of the daily and matchday refreshes. The workflow validates and fingerprints exports, skips unchanged or older snapshots, and bundles real data for dynamic Next.js routes. Production verification requires the three Vercel repository secrets.
 
 - **2026-11-29 · Codex · Phase 4 `[C10]` (#29, `codex/issue-29-performance-accessibility`).** Stabilized the match kickoff layout and kept freshness timestamps in UTC. Lighthouse scored 94–97 on mobile and 100 on desktop for performance, with accessibility 100 and zero measured layout shift across all eight runs. Playwright also checks light-mode accessibility, keyboard focus, and reduced motion.
