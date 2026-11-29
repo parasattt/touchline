@@ -92,6 +92,17 @@ def _select_key_factors(pack: MatchFeaturePack, lang: SupportedLang) -> list[Llm
             }
             factors.append(LlmKeyFactor(id="elo_gap", label=labels[lang]))
 
+    if pack.prediction_feedback is not None and len(factors) < 4:
+        h_miss = pack.prediction_feedback.home_club_feedback.recent_misses
+        a_miss = pack.prediction_feedback.away_club_feedback.recent_misses
+        if h_miss or a_miss:
+            labels = {
+                "en": "Recent upset calibration check",
+                "kk": "Соңғы сенсациялар ескерілді",
+                "ru": "Учтены недавние осечки прогнозов",
+            }
+            factors.append(LlmKeyFactor(id="recent_upset_caution", label=labels[lang]))
+
     active_abs = [
         ab
         for ab in (*pack.home.absences, *pack.away.absences)
@@ -112,17 +123,6 @@ def _select_key_factors(pack: MatchFeaturePack, lang: SupportedLang) -> list[Llm
             "ru": f"Главная угроза: {lead_scorer}",
         }
         factors.append(LlmKeyFactor(id="key_scorer", label=labels[lang]))
-
-    if pack.prediction_feedback is not None and len(factors) < 4:
-        h_miss = pack.prediction_feedback.home_club_feedback.recent_misses
-        a_miss = pack.prediction_feedback.away_club_feedback.recent_misses
-        if h_miss or a_miss:
-            labels = {
-                "en": "Recent upset calibration check",
-                "kk": "Соңғы сенсациялар ескерілді",
-                "ru": "Учтены недавние осечки прогнозов",
-            }
-            factors.append(LlmKeyFactor(id="recent_upset_caution", label=labels[lang]))
 
     return factors[:4]
 

@@ -52,8 +52,12 @@ def run_prediction_and_evaluation_pipeline(
     season_id: str = CURRENT_SEASON,
     force_refresh: bool = False,
 ) -> dict[str, int]:
-    """Generate cached upcoming predictions, evaluate finished predictions, and export JSON."""
+    """Evaluate finished predictions, generate cached upcoming predictions, and export JSON."""
     logger.info("Running Phase 3 prediction & evaluation pipeline as_of=%s", as_of_date)
+    # Score newly finished pre-match predictions FIRST so any recent misses immediately
+    # feed into upcoming MatchFeaturePack.prediction_feedback on the same pipeline run.
+    evals = evaluate_finished_predictions(store)
+
     all_elo = load_elo_match_inputs(store)
     _, daily = compute_chronological_elo(all_elo, config=TUNED_ELO_CONFIG, as_of_date=as_of_date)
     elo_map = {(cid, dt): val for cid, dt, val, *_ in daily}
@@ -142,7 +146,6 @@ def run_prediction_and_evaluation_pipeline(
         if client is not None:
             client.close()
 
-    evals = evaluate_finished_predictions(store)
     export_counts: dict[str, int] = {}
     if export_json:
         export_counts = export_static_site(store, exports_dir)
