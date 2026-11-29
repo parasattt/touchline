@@ -86,3 +86,36 @@ for (const [locale, copy] of Object.entries({ en, kk, ru })) {
     });
   });
 }
+
+test.describe("light theme with reduced motion", () => {
+  test.use({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
+
+  test("keeps keyboard access and passes the core page audits", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript(() => localStorage.setItem("theme", "light"));
+    await page.goto("/en");
+    const theme = page.getByRole("button", { name: en.Shell.theme });
+    await expect(theme).toBeEnabled();
+    await expect(theme).toHaveCSS("transition-property", "none");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: en.Shell.skip })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("main")).toBeFocused();
+
+    for (const path of [
+      "/en",
+      "/en/clubs/northbridge",
+      "/en/matches/match-example-13",
+      "/en/leagues/PL",
+      "/en/accuracy",
+    ]) {
+      await test.step(path, async () => {
+        await page.goto(path);
+        await expect(page.locator("html")).toHaveClass(/light/);
+        await audit(page);
+      });
+    }
+  });
+});

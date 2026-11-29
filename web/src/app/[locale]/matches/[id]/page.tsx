@@ -82,6 +82,11 @@ export default async function MatchPage({
     : [];
   const comparison = match.prediction_vs_actual;
   const why = prediction?.why[locale];
+  const utc = new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  });
 
   return (
     <article className="editorial-page">
@@ -163,7 +168,9 @@ export default async function MatchPage({
             <dt>{t("snapshot")}</dt>
             <dd>
               {meta ? (
-                <LocalKickoff value={meta.generated_at} locale={locale} />
+                <time dateTime={meta.generated_at}>
+                  {utc.format(new Date(meta.generated_at))} UTC
+                </time>
               ) : (
                 f("unavailable")
               )}
@@ -173,7 +180,9 @@ export default async function MatchPage({
             <dt>{t("predictionTimestamp")}</dt>
             <dd>
               {prediction ? (
-                <LocalKickoff value={prediction.generated_at} locale={locale} />
+                <time dateTime={prediction.generated_at}>
+                  {utc.format(new Date(prediction.generated_at))} UTC
+                </time>
               ) : (
                 f("unavailable")
               )}
