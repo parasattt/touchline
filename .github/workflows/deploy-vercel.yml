@@ -1,0 +1,95 @@
+name: Deploy Touchline to Vercel
+
+on:
+  workflow_run:
+    workflows:
+      - Daily Data & Prediction Refresh
+      - Matchday Lineup, Result & Prediction Refresh
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  production:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'schedule' ||
+       github.event.workflow_run.event == 'workflow_dispatch')
+    concurrency:
+      group: touchline-vercel-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    env:
+      TOUCHLINE_DATA_DIR: deployment-data/exports
+      TOUCHLINE_DEPLOY_BUNDLE: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      VERCEL_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Download the triggering refresh's artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: touchline-exports-*
+          path: ${{ runner.temp }}/touchline-download
+      - name: Stage exports and contracts for the Vercel functions
+        run: |
+          artifacts=("$RUNNER_TEMP"/touchline-download/touchline-exports-*)
+          if [[ ${#artifacts[@]} -ne 1 || ! -d "${artifacts[0]}" ]]; then
+            echo "Expected one exports artifact from the triggering refresh." >&2
+            exit 1
+          fi
+          exports="${artifacts[0]}"
+          if [[ -d "$exports/data/exports" ]]; then
+            exports="$exports/data/exports"
+          fi
+          mkdir -p "$TOUCHLINE_DATA_DIR" deployment-data/contracts
+          cp -a "$exports/." "$TOUCHLINE_DATA_DIR/"
+          cp ../contracts/*.json deployment-data/contracts/
+      - run: npm ci --no-audit --no-fund
+      - name: Validate and compare the exports with production
+        id: plan
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: node scripts/plan-vercel-deploy.ts
+      - name: Pull Vercel settings
+        if: steps.plan.outputs.deploy == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@68.0.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - name: Build the production bundle with the validated exports
+        if: steps.plan.outputs.deploy == 'true'
+        run: npx --yes vercel@68.0.0 build --prod
+      - name: Deploy to Vercel production
+        if: steps.plan.outputs.deploy == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          EXPORT_HASH: ${{ steps.plan.outputs.hash }}
+          EXPORT_SNAPSHOT: ${{ steps.plan.outputs.snapshot }}
+        run: |
+          npx --yes vercel@68.0.0 deploy --prebuilt --prod --yes --archive=tgz \
+            --token="$VERCEL_TOKEN" --meta "touchlineExports=$EXPORT_HASH" \
+            --meta "touchlineSnapshot=$EXPORT_SNAPSHOT"

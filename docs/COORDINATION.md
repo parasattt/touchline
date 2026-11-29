@@ -37,6 +37,8 @@ The markdown "Requests" list is retired. **If you need a change in the other age
 
 Add the newest entry first, including the issue/PR number, branch, checks, and any known gaps.
 
+- **2026-11-29 · Codex · Phase 5 `[C11]` (#30, `codex/issue-30-vercel-deploy`).** Added a Vercel production workflow downstream of the daily and matchday refreshes. The workflow validates and fingerprints exports, skips unchanged or older snapshots, and bundles real data for dynamic Next.js routes. Production verification requires the three Vercel repository secrets.
+
 - **2026-11-29 · Codex · Phase 4 `[C10]` (#29, `codex/issue-29-performance-accessibility`).** Stabilized the match kickoff layout and kept freshness timestamps in UTC. Lighthouse scored 94–97 on mobile and 100 on desktop for performance, with accessibility 100 and zero measured layout shift across all eight runs. Playwright also checks light-mode accessibility, keyboard focus, and reduced motion.
 - **2026-11-29 · Codex · Phase 4 `[C8]` (#27, `codex/issue-27-localized-accessibility-tests`).** Added Playwright flows and axe checks for search, club, match, history, and accuracy across English, Kazakh, and Russian. Vitest covers search normalization, contrast, export integrity, and results-based standings.
 - **2026-11-29 · Codex · Phase 4 `[C7]` (#26, `codex/issue-26-accuracy`).** Added the localized public accuracy page and source attributions in the global footer. Verified the populated ledger with development fixtures and the zero-evaluation state with local ETL exports.

@@ -4,7 +4,7 @@ The frontend uses Next.js App Router, strict TypeScript, Tailwind, shadcn/ui pri
 
 ## Development
 
-Use Node.js 22.18 or later. Run the following from `web/`.
+Use Node.js 22.18 or later in the 22.x series. Run the following from `web/`.
 
 ```sh
 npm ci
@@ -65,3 +65,13 @@ npx --yes lighthouse@12.8.2 http://127.0.0.1:3197/en \
 ```
 
 Use `--preset=desktop` and a distinct output path for desktop. The HTML reports include the final viewport screenshots. Web CI also saves full-page screenshots in both themes and runs axe on the localized pages and the light mobile layouts. Playwright verifies keyboard access to main content and disables the theme control transition when reduced motion is requested.
+
+## Vercel production setup
+
+1. Create a Vercel project with the Next.js framework preset and Node.js 22.x. Use the project root (`.`) because GitHub Actions runs the CLI from `web/`. Leave the Vercel Git integration disconnected so refreshes drive production releases. Keep automatic assignment of production domains enabled.
+2. Create a Vercel access token with access to that project. Add it as the `VERCEL_TOKEN` GitHub Actions repository secret. Add the Vercel account or team ID as `VERCEL_ORG_ID` and the project ID as `VERCEL_PROJECT_ID`. The Vercel project settings show the project ID, and `vercel link` records both IDs in `.vercel/project.json`. Keep this file local.
+3. After merging the deployment workflow to `main`, run **Daily Data & Prediction Refresh** on `main` to start the first release. Check **Deploy Touchline to Vercel** in GitHub Actions and verify the production URL in the Vercel dashboard. [Vercel’s GitHub Actions setup guide](https://vercel.com/kb/guide/how-can-i-use-github-actions-with-vercel)
+
+The deployment workflow runs after a successful daily or matchday refresh on `main`. It downloads that run’s artifact, stages and validates the exports using `TOUCHLINE_DATA_DIR`, and bundles the exports and schema files with the Next.js functions. The existing sample-data guard runs before packaging. Leave `TOUCHLINE_DATA_DIR` unset in Vercel project settings. The bundled path is selected by the CI build.
+
+The job compares a SHA-256 fingerprint with the latest successful Vercel production deployment. The comparison ignores JSON formatting and timestamps that the exporter rewrites on every refresh. Scores, forecasts, results, upstream data dates, and availability are included. The accompanying snapshot timestamp lets the job skip an older artifact when a newer snapshot has already deployed. GitHub Actions serializes production deploy jobs. Frontend-only changes go out with the next changed export. If a deploy fails, the next successful refresh can retry against the last successful deployment.
