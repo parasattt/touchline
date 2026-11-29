@@ -1,10 +1,18 @@
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+export const bundledExports = "deployment-data/exports";
+export const bundledContracts = "deployment-data/contracts";
+
+export function usesDeploymentBundle() {
+  return process.env.TOUCHLINE_DEPLOY_BUNDLE === "1";
+}
+
 export function resolveDataSource(
-  dataDir = process.env.TOUCHLINE_DATA_DIR ?? "../data/exports",
+  dataDir = process.env.TOUCHLINE_DATA_DIR ??
+    (usesDeploymentBundle() ? bundledExports : "../data/exports"),
 ) {
-  // The export directory is supplied at deployment, outside the app bundle.
+  // Local exports can live outside the app, while prebuilt deployments bundle them.
   const directory = resolve(/* turbopackIgnore: true */ dataDir);
   let candidate = existsSync(/* turbopackIgnore: true */ directory)
     ? realpathSync(/* turbopackIgnore: true */ directory)

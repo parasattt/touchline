@@ -16,7 +16,12 @@ import {
   type RootKind,
 } from "./paths.ts";
 import type { ExportData, ExportKind, LeagueCode } from "./types.ts";
-import { assertProductionDataSource, resolveDataSource } from "./source.ts";
+import {
+  assertProductionDataSource,
+  bundledContracts,
+  resolveDataSource,
+  usesDeploymentBundle,
+} from "./source.ts";
 
 type Options = { dataDir?: string; schemaDir?: string };
 
@@ -72,7 +77,9 @@ export function createExportStore(options: Options = {}) {
   const dataDir = source.directory;
   const schemaDir = options.schemaDir
     ? resolve(/* turbopackIgnore: true */ options.schemaDir)
-    : resolve("../contracts");
+    : usesDeploymentBundle()
+      ? resolve(bundledContracts)
+      : resolve("../contracts");
   const validators: { [K in ExportKind]: ValidateFunction<ExportData[K]> } =
     compileContracts(schemaDir);
 

@@ -4,6 +4,7 @@ import createNextIntlPlugin from "next-intl/plugin";
 import {
   assertProductionDataSource,
   resolveDataSource,
+  usesDeploymentBundle,
 } from "./src/lib/data/source.ts";
 import { createExportStore } from "./src/lib/data/store.ts";
 
@@ -17,6 +18,10 @@ export default function config(phase: string): NextConfig {
   return withNextIntl({
     poweredByHeader: false,
     devIndicators: false,
+    ...(usesDeploymentBundle() && {
+      env: { TOUCHLINE_DEPLOY_BUNDLE: "1" },
+      outputFileTracingIncludes: { "/*": ["./deployment-data/**/*.json"] },
+    }),
     generateBuildId() {
       // Type generation loads the production config without creating a build.
       assertProductionDataSource(resolveDataSource());
