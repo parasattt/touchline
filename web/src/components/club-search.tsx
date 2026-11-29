@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ClubBadge } from "@/components/club-badge";
+import { useClubs } from "@/components/clubs-context";
 import { useRouter } from "@/i18n/navigation";
 import { createClubSearch } from "@/lib/club-search";
 import type { ExportData, LeagueCode } from "@/lib/data/types";
@@ -17,19 +18,24 @@ export function ClubSearch({
   resultStatus,
   empty,
 }: {
-  clubs: Clubs;
+  clubs?: Clubs;
   leagues: Record<LeagueCode, string>;
   label: string;
   placeholder: string;
   resultStatus: string;
   empty: string;
 }) {
+  const contextClubs = useClubs();
+  const resolvedClubs = clubs ?? contextClubs;
   const id = useId();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [active, setActive] = useState(-1);
-  const search = useMemo(() => createClubSearch(clubs), [clubs]);
+  const search = useMemo(
+    () => createClubSearch(resolvedClubs),
+    [resolvedClubs],
+  );
   const matches = search(query);
   const open = expanded && query.trim().length > 0;
   const activeClub = open ? matches[active] : undefined;

@@ -67,7 +67,13 @@ test("opens and dismisses the club search list by keyboard", async ({
   ).toHaveCount(5);
   await expect(
     page
-      .getByRole("region", { name: "Featured fixtures" })
+      .getByRole("region", { name: "Next up" })
       .getByRole("link", { name: /harbour.+northbridge/i }),
-  ).toContainText("Predicted score");
+  ).toContainText("Most likely score");
+  await expect(
+    page.getByRole("region", { name: "Honest accuracy, published upfront" }),
+  ).toContainText("50%");
+  await expect(
+    page.getByRole("region", { name: "How Touchline works" }),
+  ).toBeVisible();
 });

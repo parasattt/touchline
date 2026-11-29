@@ -5,6 +5,7 @@ import {
   filterUpcomingPredictions,
   loadUpcomingPredictions,
   selectFeaturedFixtures,
+  selectNextUpRail,
   sortUpcomingPredictions,
   type PredictionsStoreReader,
 } from "../../src/lib/predictions-core";
@@ -222,6 +223,14 @@ describe("predictions loader, filtering, sorting, and date grouping", () => {
       snapshot?.generated_at ?? null,
     );
     expect(featured.map((f) => f.competition_id)).toEqual(["PL", "PD"]);
+
+    // Next-up rail returns deduplicated chronologically ordered matches up to limit
+    const nextUp = selectNextUpRail(
+      fixtures,
+      snapshot?.generated_at ?? null,
+      8,
+    );
+    expect(nextUp.map((f) => f.id)).toEqual(["m-2", "m-1"]);
   });
 
   it("groups fixtures into Today, Tomorrow, formatted weekday, and TBC in the target timezone", () => {

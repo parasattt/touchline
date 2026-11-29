@@ -24,13 +24,13 @@ test("opens a club from search and shows local kickoff and UTC", async ({
   const upcoming = page.getByRole("region", {
     name: "Upcoming league fixtures",
   });
-  await expect(upcoming).toContainText("1–2 · 62% confidence");
-  const time = upcoming.locator("time");
-  await expect(time).toContainText(/Dec 3, 2026.*1:00.*AM/);
-  await time.focus();
-  await expect(upcoming.getByRole("tooltip")).toHaveText(
-    /Dec 2, 2026.*8:00.*PM UTC/,
-  );
+  const upcomingCard = upcoming.getByRole("link", {
+    name: /harbour athletic.*northbridge fc/i,
+  });
+  await expect(upcomingCard).toContainText("Most likely score · 14% chance");
+  await expect(upcomingCard).toContainText("Medium · 62%");
+  const time = upcomingCard.locator("time");
+  await expect(time).toContainText(/Dec 3.*1:00.*AM/);
 
   await expect(
     page.getByRole("region", { name: "Past results" }),
@@ -47,6 +47,10 @@ test("opens a club from search and shows local kickoff and UTC", async ({
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  const mobileOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(mobileOverflow).toBeLessThanOrEqual(1);
   await page.screenshot({
     path: testInfo.outputPath("club-mobile-light.png"),
     fullPage: true,
@@ -57,6 +61,10 @@ test("opens a club from search and shows local kickoff and UTC", async ({
     path: testInfo.outputPath("club-mobile-dark.png"),
     fullPage: true,
   });
+
+  // Direct click from Club prediction card -> Match page
+  await upcomingCard.click();
+  await expect(page).toHaveURL(/\/en\/matches\/match-example-14$/);
 });
 
 test("shows localized missing data for an indexed club without a profile export", async ({

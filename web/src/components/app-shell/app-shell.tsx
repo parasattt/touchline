@@ -12,10 +12,11 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useState } from "react";
+import { useClubs } from "@/components/clubs-context";
 import { ThemeToggle } from "@/components/theme";
 import { Link, usePathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
-import type { ExportData, LeagueCode } from "@/lib/data/types";
+import type { LeagueCode } from "@/lib/data/types";
 import type { LocaleCode } from "@/lib/predictions-core";
 import type { CommandSearchLabels } from "./command-search";
 
@@ -29,8 +30,6 @@ const languageNames: Record<LocaleCode, string> = {
   kk: "Қазақша",
   ru: "Русский",
 };
-
-type Clubs = ExportData["clubs-index"]["clubs"];
 
 export type AppShellLabels = {
   primaryNav: string;
@@ -61,15 +60,14 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export function AppShell({
   locale,
-  clubs,
   leagues,
   labels,
 }: {
   locale: LocaleCode;
-  clubs: Clubs;
   leagues: Record<LeagueCode, string>;
   labels: AppShellLabels;
 }) {
+  const clubs = useClubs();
   const pathname = usePathname() || "/";
   const moreMenuId = useId();
   const [searchOpen, setSearchOpen] = useState(false);

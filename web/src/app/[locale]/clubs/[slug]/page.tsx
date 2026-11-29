@@ -1,10 +1,13 @@
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import type { CSSProperties } from "react";
 import { ClubBadge } from "@/components/club-badge";
-import { LocalKickoff } from "@/components/local-kickoff";
+import { Card, MatchCard } from "@/components/design-system";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import { clubAccent, clubSurfaces } from "@/lib/club-brand";
 import {
   archiveHref,
   readArchiveWeek,
@@ -12,6 +15,9 @@ import {
 } from "@/lib/data/archive";
 import { isClubSlug } from "@/lib/data/paths";
 import { createExportStore, readAvailableExport } from "@/lib/data/server";
+import { leagueStyleVars } from "@/lib/league-theme";
+import { getMatchCardLabels } from "@/lib/match-card-labels";
+import { buildUpcomingPredictionItem } from "@/lib/predictions-core";
 
 export default async function ClubPage({
   params,
@@ -42,173 +48,280 @@ export default async function ClubPage({
       : null);
   if (!profile) notFound();
 
-  const [t, league, fixtureLabel] = await Promise.all([
+  const [t, league, fixtureLabel, cardLabels] = await Promise.all([
     getTranslations({ locale, namespace: "Club" }),
     getTranslations({ locale, namespace: "Leagues" }),
     getTranslations({ locale, namespace: "Fixture" }),
+    getMatchCardLabels(locale),
   ]);
   const number = new Intl.NumberFormat(locale);
+  const signed = new Intl.NumberFormat(locale, { signDisplay: "exceptZero" });
+
+  const clubHeroStyle = {
+    "--club-accent-dark": clubAccent(profile.primary_color, clubSurfaces.dark),
+    "--club-accent-light": clubAccent(
+      profile.primary_color,
+      clubSurfaces.light,
+    ),
+  } as CSSProperties;
+
+  const upcomingCards = (club?.next_fixtures ?? []).slice(0, 3).map((entry) => {
+    const detail = readAvailableExport(() => store.match(entry.fixture.id));
+    return buildUpcomingPredictionItem(entry, detail);
+  });
 
   return (
-    <article className="editorial-page">
-      <header className="club-heading">
-        <ClubBadge club={profile} decorative className="club-heading-badge" />
-        <div>
-          <Link
-            href={
-              archive
-                ? archiveHref(`/leagues/${profile.league}`, archive)
-                : `/leagues/${profile.league}`
-            }
-            className="text-sm text-primary hover:underline"
-          >
-            {league(profile.league)}
-          </Link>
-          {club && (
-            <span className="ms-2 text-sm text-muted-foreground">
-              {club.season.replace("-", "/")}
-            </span>
+    <article className="editorial-page space-y-8">
+      <header className="club-hero" style={clubHeroStyle}>
+        <div className="club-hero-strip" aria-hidden="true" />
+        <div className="club-hero-glow" aria-hidden="true" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4 sm:gap-5">
+            <ClubBadge
+              club={profile}
+              decorative
+              className="club-heading-badge"
+            />
+            <div className="min-w-0">
+              <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                <Link
+                  href={
+                    archive
+                      ? archiveHref(`/leagues/${profile.league}`, archive)
+                      : `/leagues/${profile.league}`
+                  }
+                  className="ds-pill ds-pill-league league-themed hover:brightness-110"
+                  style={leagueStyleVars(profile.league) as CSSProperties}
+                >
+                  <span>{league(profile.league)}</span>
+                  <ArrowUpRight size={12} aria-hidden="true" />
+                </Link>
+                {club && (
+                  <span className="ds-pill ds-pill-neutral">
+                    {club.season.replace("-", "/")}
+                  </span>
+                )}
+              </div>
+              <h1 className="truncate">{profile.name}</h1>
+            </div>
+          </div>
+
+          {club?.standing && (
+            <div className="flex flex-wrap items-center gap-4 border-t border-border/70 pt-3 sm:border-t-0 sm:pt-0">
+              <div className="text-start sm:text-end">
+                <span className="block text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  {t("position")}
+                </span>
+                <span className="font-display text-2xl font-bold text-primary sm:text-3xl">
+                  #{number.format(club.standing.rank)}
+                </span>
+              </div>
+              <div className="h-8 w-px bg-border/80" aria-hidden="true" />
+              <div className="text-start sm:text-end">
+                <span className="block text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  {t("points")}
+                </span>
+                <span className="font-display text-2xl font-bold text-foreground sm:text-3xl">
+                  {number.format(club.standing.points)}
+                </span>
+              </div>
+            </div>
           )}
-          <h1>{profile.name}</h1>
         </div>
       </header>
+
       <div className="club-summary">
-        <section className="score-panel" aria-labelledby="club-standing">
-          <h2 id="club-standing">{t("standing")}</h2>
+        <section className="ds-card p-5" aria-labelledby="club-standing">
+          <h2
+            id="club-standing"
+            className="mb-3.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+          >
+            {t("standing")}
+          </h2>
           {club?.standing ? (
-            <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
-              <div className="flex items-baseline gap-2">
-                <dt className="text-sm text-muted-foreground">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <dt className="text-xs text-muted-foreground">
                   {t("position")}
                 </dt>
-                <dd className="text-3xl font-semibold text-primary">
+                <dd className="mt-1 font-display text-2xl font-bold text-primary">
                   {number.format(club.standing.rank)}
                 </dd>
               </div>
-              <div className="flex items-baseline gap-2">
-                <dt className="text-sm text-muted-foreground">{t("points")}</dt>
-                <dd className="text-lg font-semibold">
+              <div>
+                <dt className="text-xs text-muted-foreground">{t("points")}</dt>
+                <dd className="mt-1 font-display text-2xl font-bold text-foreground">
                   {number.format(club.standing.points)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">{t("record")}</dt>
+                <dd className="mt-1 font-display text-lg font-bold text-foreground">
+                  {number.format(club.standing.wins)}–
+                  {number.format(club.standing.draws)}–
+                  {number.format(club.standing.losses)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">
+                  {t("goalDiff")}
+                </dt>
+                <dd className="mt-1 font-display text-lg font-bold text-foreground">
+                  {signed.format(
+                    club.standing.goals_for - club.standing.goals_against,
+                  )}
                 </dd>
               </div>
             </dl>
           ) : (
-            <p>{fixtureLabel("unavailable")}</p>
+            <p className="text-sm text-muted-foreground">
+              {fixtureLabel("unavailable")}
+            </p>
           )}
         </section>
-        <section className="score-panel" aria-labelledby="club-form">
-          <h2 id="club-form">{t("form")}</h2>
+
+        <section className="ds-card p-5" aria-labelledby="club-form">
+          <h2
+            id="club-form"
+            className="mb-3.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+          >
+            {t("form")}
+          </h2>
           {club?.last_5_form.length ? (
-            <ol className="club-form">
-              {club.last_5_form.slice(0, 5).map((form, index) => (
-                <li key={index} className="form-chip" data-result={form}>
-                  <abbr title={t(`form${form}`)} aria-hidden="true">
-                    {t(`formShort${form}`)}
-                  </abbr>
-                  <span className="sr-only">{t(`form${form}`)}</span>
-                </li>
-              ))}
-            </ol>
+            <div className="space-y-3">
+              <ol className="club-form">
+                {club.last_5_form.slice(0, 5).map((form, index) => (
+                  <li key={index} className="form-dot" data-result={form}>
+                    <abbr title={t(`form${form}`)} aria-hidden="true">
+                      {t(`formShort${form}`)}
+                    </abbr>
+                    <span className="sr-only">{t(`form${form}`)}</span>
+                  </li>
+                ))}
+              </ol>
+              <div
+                aria-hidden="true"
+                className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="form-legend-dot" data-result="W" />
+                  {t("formW")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="form-legend-dot" data-result="D" />
+                  {t("formD")}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="form-legend-dot" data-result="L" />
+                  {t("formL")}
+                </span>
+              </div>
+            </div>
           ) : (
-            <p>{fixtureLabel("unavailable")}</p>
+            <p className="text-sm text-muted-foreground">
+              {fixtureLabel("unavailable")}
+            </p>
           )}
         </section>
       </div>
-      <section className="detail-section" aria-labelledby="club-upcoming">
+
+      <section className="detail-section !mt-0" aria-labelledby="club-upcoming">
         <h2 id="club-upcoming">{t("upcoming")}</h2>
-        {club?.next_fixtures.length ? (
+        {upcomingCards.length ? (
           <ul className="club-fixtures">
-            {club.next_fixtures
-              .slice(0, 3)
-              .map(({ fixture, prediction_preview: preview }) => {
-                const isHome = fixture.home.id === profile.id;
-                const opponent = isHome ? fixture.away : fixture.home;
+            {upcomingCards.map((item) => (
+              <li key={item.id}>
+                <MatchCard
+                  item={item}
+                  locale={locale}
+                  labels={cardLabels}
+                  immediate
+                  kickoffMode="datetime"
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Card className="p-6">
+            <p className="empty-detail">{t("noUpcoming")}</p>
+          </Card>
+        )}
+      </section>
+
+      <section className="detail-section !mt-0" aria-labelledby="club-results">
+        <h2 id="club-results">{t("results")}</h2>
+        {club?.recent_results.length ? (
+          <Card className="overflow-hidden">
+            <ul className="divide-y divide-border/80">
+              {club.recent_results.map((match) => {
+                const isHome = match.home.id === profile.id;
+                const opponent = isHome ? match.away : match.home;
+                const goalsFor = isHome ? match.result.home : match.result.away;
+                const goalsAgainst = isHome
+                  ? match.result.away
+                  : match.result.home;
+                const outcome: "W" | "D" | "L" =
+                  goalsFor > goalsAgainst
+                    ? "W"
+                    : goalsFor < goalsAgainst
+                      ? "L"
+                      : "D";
+                const score = `${number.format(match.result.home)}–${number.format(match.result.away)}`;
                 return (
-                  <li key={fixture.id} className="score-panel">
-                    <p className="text-sm text-muted-foreground">
-                      {fixtureLabel("week", { week: fixture.matchweek })} ·{" "}
-                      {fixtureLabel(isHome ? "home" : "away")}
-                      {fixture.status === "postponed" &&
-                        ` · ${fixtureLabel("postponed")}`}
-                    </p>
+                  <li key={match.id}>
                     <Link
-                      href={`/matches/${fixture.id}`}
-                      className="club-opponent"
+                      href={`/matches/${match.id}`}
+                      className="club-result-row group"
                     >
-                      <ClubBadge club={opponent} decorative />
-                      <span>{opponent.name}</span>
+                      <span
+                        className="form-dot form-dot-sm"
+                        data-result={outcome}
+                        aria-hidden="true"
+                      >
+                        {t(`formShort${outcome}`)}
+                      </span>
+                      <span className="sr-only">{t(`form${outcome}`)}</span>
+                      <ClubBadge
+                        club={opponent}
+                        decorative
+                        className="size-9"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-foreground transition-colors group-hover:text-primary">
+                          {opponent.name}
+                        </span>
+                        <small className="block text-xs font-normal text-muted-foreground">
+                          {fixtureLabel(isHome ? "home" : "away")} ·{" "}
+                          {fixtureLabel("week", { week: match.matchweek })}
+                        </small>
+                      </span>
+                      <span
+                        className="font-display text-lg font-bold text-foreground"
+                        aria-hidden="true"
+                      >
+                        {score}
+                      </span>
+                      <span className="sr-only">
+                        {fixtureLabel("resultScore", {
+                          home: match.result.home,
+                          away: match.result.away,
+                        })}
+                      </span>
+                      <ChevronRight
+                        size={16}
+                        aria-hidden="true"
+                        className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                      />
                     </Link>
-                    <dl className="fixture-details">
-                      <dt>{fixtureLabel("kickoff")}</dt>
-                      <dd>
-                        {fixture.kickoff_utc ? (
-                          <LocalKickoff
-                            value={fixture.kickoff_utc}
-                            locale={locale}
-                          />
-                        ) : (
-                          fixtureLabel("unavailable")
-                        )}
-                      </dd>
-                      <dt>{fixtureLabel("venue")}</dt>
-                      <dd>{fixture.venue ?? fixtureLabel("unavailable")}</dd>
-                      <dt>{fixtureLabel("prediction")}</dt>
-                      <dd>
-                        {preview
-                          ? fixtureLabel("predictionPreview", {
-                              home: preview.predicted_score.home,
-                              away: preview.predicted_score.away,
-                              confidence: preview.confidence,
-                            })
-                          : fixtureLabel("unavailable")}
-                      </dd>
-                    </dl>
                   </li>
                 );
               })}
-          </ul>
+            </ul>
+          </Card>
         ) : (
-          <p className="empty-detail">{t("noUpcoming")}</p>
-        )}
-      </section>
-      <section className="detail-section" aria-labelledby="club-results">
-        <h2 id="club-results">{t("results")}</h2>
-        {club?.recent_results.length ? (
-          <ul className="club-results">
-            {club.recent_results.map((match) => {
-              const isHome = match.home.id === profile.id;
-              const opponent = isHome ? match.away : match.home;
-              const score =
-                number.format(match.result.home) +
-                "–" +
-                number.format(match.result.away);
-              return (
-                <li key={match.id}>
-                  <Link href={`/matches/${match.id}`} className="club-result">
-                    <ClubBadge club={opponent} decorative />
-                    <span>
-                      {opponent.name}
-                      <small>
-                        {fixtureLabel(isHome ? "home" : "away")} ·{" "}
-                        {fixtureLabel("week", { week: match.matchweek })}
-                      </small>
-                    </span>
-                    <span className="club-result-score" aria-hidden="true">
-                      {score}
-                    </span>
-                    <span className="sr-only">
-                      {fixtureLabel("resultScore", {
-                        home: match.result.home,
-                        away: match.result.away,
-                      })}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="empty-detail">{t("noResults")}</p>
+          <Card className="p-6">
+            <p className="empty-detail">{t("noResults")}</p>
+          </Card>
         )}
       </section>
     </article>

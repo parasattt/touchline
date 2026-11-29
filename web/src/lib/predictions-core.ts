@@ -100,6 +100,36 @@ function buildPredictionSummary(
   return null;
 }
 
+export function buildUpcomingPredictionItem(
+  entry: ClubUpcomingEntry,
+  detail: Match | null,
+  aliasesByClubId?: Map<string, string[]>,
+): UpcomingPredictionItem {
+  const { fixture, prediction_preview: preview } = entry;
+  const searchTokens = [
+    fixture.home.name,
+    fixture.home.short_name,
+    ...(aliasesByClubId?.get(fixture.home.id) ?? []),
+    fixture.away.name,
+    fixture.away.short_name,
+    ...(aliasesByClubId?.get(fixture.away.id) ?? []),
+  ];
+
+  return {
+    id: fixture.id,
+    competition_id: fixture.competition_id,
+    season: fixture.season,
+    matchweek: fixture.matchweek,
+    status: fixture.status,
+    kickoff_utc: fixture.kickoff_utc,
+    venue: fixture.venue,
+    home: fixture.home,
+    away: fixture.away,
+    searchText: normalizeSearchToken(searchTokens.join(" ")),
+    prediction: buildPredictionSummary(preview, detail),
+  };
+}
+
 export function loadUpcomingPredictions(reader: PredictionsStoreReader) {
   const clubs = reader.readClubsIndex()?.clubs ?? [];
   const snapshot = reader.readMeta();
@@ -125,30 +155,8 @@ export function loadUpcomingPredictions(reader: PredictionsStoreReader) {
 
   const items: UpcomingPredictionItem[] = [];
   for (const entry of deduped.values()) {
-    const { fixture, prediction_preview: preview } = entry;
-    const detail = reader.readMatch(fixture.id);
-    const searchTokens = [
-      fixture.home.name,
-      fixture.home.short_name,
-      ...(aliasesByClubId.get(fixture.home.id) ?? []),
-      fixture.away.name,
-      fixture.away.short_name,
-      ...(aliasesByClubId.get(fixture.away.id) ?? []),
-    ];
-
-    items.push({
-      id: fixture.id,
-      competition_id: fixture.competition_id,
-      season: fixture.season,
-      matchweek: fixture.matchweek,
-      status: fixture.status,
-      kickoff_utc: fixture.kickoff_utc,
-      venue: fixture.venue,
-      home: fixture.home,
-      away: fixture.away,
-      searchText: normalizeSearchToken(searchTokens.join(" ")),
-      prediction: buildPredictionSummary(preview, detail),
-    });
+    const detail = reader.readMatch(entry.fixture.id);
+    items.push(buildUpcomingPredictionItem(entry, detail, aliasesByClubId));
   }
 
   items.sort((a, b) => {
@@ -202,6 +210,35 @@ export function selectFeaturedFixtures(
     if (match) featured.push(match);
   }
   return featured;
+}
+
+export function selectNextUpRail(
+  items: UpcomingPredictionItem[],
+  snapshotGeneratedAt: string | null,
+  limit = 8,
+): UpcomingPredictionItem[] {
+  const featured = selectFeaturedFixtures(items, snapshotGeneratedAt);
+  const picked = new Map<string, UpcomingPredictionItem>();
+  for (const item of featured) {
+    picked.set(item.id, item);
+  }
+
+  const rest = [...items].sort(
+    (a, b) =>
+      Number(Boolean(b.prediction)) - Number(Boolean(a.prediction)) ||
+      (a.kickoff_utc ?? "9999").localeCompare(b.kickoff_utc ?? "9999") ||
+      a.id.localeCompare(b.id),
+  );
+  for (const item of rest) {
+    if (picked.size >= limit) break;
+    if (!picked.has(item.id)) picked.set(item.id, item);
+  }
+
+  return [...picked.values()].sort(
+    (a, b) =>
+      (a.kickoff_utc ?? "9999").localeCompare(b.kickoff_utc ?? "9999") ||
+      a.id.localeCompare(b.id),
+  );
 }
 
 export function sortUpcomingPredictions(

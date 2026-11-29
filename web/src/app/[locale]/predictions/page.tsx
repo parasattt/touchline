@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
 import { readUpcomingPredictions } from "@/lib/data/predictions";
-import { leagueCodes, type LeagueCode } from "@/lib/data/server";
+import { getMatchCardLabels } from "@/lib/match-card-labels";
 import { PredictionsHub, type PredictionsHubLabels } from "./predictions-hub";
 
 export default async function PredictionsPage({
@@ -15,12 +15,10 @@ export default async function PredictionsPage({
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
 
-  const [t, league, model, match, fixture] = await Promise.all([
+  const [t, match, cardLabels] = await Promise.all([
     getTranslations({ locale, namespace: "Predictions" }),
-    getTranslations({ locale, namespace: "Leagues" }),
-    getTranslations({ locale, namespace: "Model" }),
     getTranslations({ locale, namespace: "Match" }),
-    getTranslations({ locale, namespace: "Fixture" }),
+    getMatchCardLabels(locale),
   ]);
 
   const { fixtures, snapshot } = readUpcomingPredictions();
@@ -32,9 +30,6 @@ export default async function PredictionsPage({
     home: { ...item.home, slug: "" },
     away: { ...item.away, slug: "" },
   }));
-  const leagues = Object.fromEntries(
-    leagueCodes.map((code) => [code, league(code)]),
-  ) as Record<LeagueCode, string>;
 
   const utcFormat = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
@@ -61,25 +56,7 @@ export default async function PredictionsPage({
     resetFilters: t("resetFilters"),
     confidenceOrderHeading: t("confidenceOrderHeading"),
     showMore: String(t.raw("showMore")),
-    card: {
-      leagues,
-      likelyScore: model("likelyScore"),
-      likelyScoreWithChance: String(t.raw("likelyScoreWithChance")),
-      notAvailableYet: t("notAvailableYet"),
-      postponed: fixture("postponed"),
-      kickoffTbd: t("kickoffTbd"),
-      template: model("template"),
-      probabilitiesAria: match("probabilities"),
-      homeShort: t("homeShort"),
-      drawShort: t("drawShort"),
-      awayShort: t("awayShort"),
-      tiers: {
-        low: model("tier.low"),
-        medium: model("tier.medium"),
-        high: model("tier.high"),
-      },
-      confidenceOnly: String(t.raw("confidenceOnly")),
-    },
+    card: cardLabels,
   };
 
   return (

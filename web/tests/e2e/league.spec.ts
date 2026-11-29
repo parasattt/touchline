@@ -51,6 +51,10 @@ test("browses seasons and links to archived matches and clubs", async ({
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  const mobileOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(mobileOverflow).toBeLessThanOrEqual(1);
   await page.screenshot({
     path: testInfo.outputPath("league-mobile-light.png"),
     fullPage: true,

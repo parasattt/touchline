@@ -469,17 +469,103 @@ input[type="search"]::-webkit-search-cancel-button {
   @apply w-full pb-16;
 }
 
-.home-intro {
-  @apply mx-auto max-w-3xl px-2 pt-10 pb-12 text-center sm:pt-20 sm:pb-16;
+.home-hero {
+  position: relative;
+  border-radius: 1.75rem;
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card-elevated) 88%, var(--background)),
+    color-mix(in srgb, var(--card) 94%, var(--background))
+  );
+  box-shadow: var(--shadow-card);
+  padding: 2.5rem 1.25rem 2.25rem;
 }
 
-.home-intro h1 {
-  @apply mx-auto font-display leading-[1.04] font-bold tracking-tight text-balance;
-  font-size: clamp(2.4rem, 7vw, 5.25rem);
+@media (min-width: 640px) {
+  .home-hero {
+    padding: 4rem 2.5rem 3.5rem;
+  }
+}
+
+.light .home-hero {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96),
+    rgba(247, 244, 237, 0.94)
+  );
+}
+
+.home-hero-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.home-hero-glow {
+  position: absolute;
+  inset: -20% -10% auto -10%;
+  height: 120%;
+  background-image:
+    radial-gradient(
+      ellipse 60% 45% at 50% 0%,
+      rgba(52, 245, 197, 0.14),
+      transparent 72%
+    ),
+    radial-gradient(
+      circle at 14% 28%,
+      rgba(56, 189, 248, 0.14),
+      transparent 55%
+    ),
+    radial-gradient(
+      circle at 86% 24%,
+      rgba(167, 139, 250, 0.15),
+      transparent 55%
+    );
+  animation: floodlight-breathe 16s ease-in-out infinite alternate;
+}
+
+.light .home-hero-glow {
+  background-image:
+    radial-gradient(
+      ellipse 60% 45% at 50% 0%,
+      rgba(10, 108, 88, 0.1),
+      transparent 72%
+    ),
+    radial-gradient(
+      circle at 14% 28%,
+      rgba(56, 189, 248, 0.12),
+      transparent 55%
+    ),
+    radial-gradient(
+      circle at 86% 24%,
+      rgba(167, 139, 250, 0.12),
+      transparent 55%
+    );
+}
+
+.home-hero-pitch {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  color: var(--foreground);
+  opacity: 0.06;
+}
+
+.dark .home-hero-pitch {
+  opacity: 0.1;
+}
+
+.home-hero h1 {
+  @apply mx-auto font-display leading-[1.03] font-bold tracking-tight text-balance;
+  font-size: clamp(2.25rem, 6.5vw, 4.75rem);
   overflow-wrap: anywhere;
 }
 
-.home-intro p {
+.home-hero-subtitle {
   @apply mx-auto mt-4 max-w-[46ch] text-base leading-relaxed text-muted-foreground sm:text-lg;
 }
 
@@ -488,7 +574,81 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .home-cta-button {
-  @apply inline-flex min-h-12 items-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground shadow-lg transition-transform hover:-translate-y-0.5 sm:text-base;
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 py-2.5 text-center text-sm font-bold text-primary-foreground shadow-lg transition-transform hover:-translate-y-0.5 sm:text-base;
+}
+
+.home-rail {
+  @apply flex max-w-full snap-x snap-mandatory gap-3.5 overflow-x-auto pt-1 pb-3;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.home-rail-item {
+  @apply w-[min(84vw,21.5rem)] shrink-0 snap-start;
+}
+
+.trust-stat-card {
+  @apply rounded-2xl border border-border/85 bg-surface/80 p-4 sm:p-5;
+}
+
+.league-tile-card {
+  position: relative;
+  display: flex;
+  min-height: 7.75rem;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card-elevated) 86%, var(--background)),
+    color-mix(in srgb, var(--card) 94%, var(--background))
+  );
+  padding: 1rem;
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color 180ms ease,
+    box-shadow 220ms ease,
+    transform 220ms ease;
+}
+
+.light .league-tile-card {
+  background: var(--card);
+}
+
+.league-tile-card:hover {
+  border-color: var(--league-accent);
+  box-shadow:
+    var(--shadow-card),
+    0 10px 26px -12px var(--league-glow);
+  transform: translateY(-2px);
+}
+
+.league-tile-strip {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--league-from), var(--league-to));
+}
+
+.league-tile-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 85% 15%,
+    var(--league-glow) 0%,
+    transparent 65%
+  );
+  pointer-events: none;
+}
+
+.league-code-chip {
+  @apply inline-flex items-center rounded-md border px-2 py-0.5 font-display text-[11px] font-bold tracking-wider;
+  border-color: color-mix(in srgb, var(--league-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--league-accent) 14%, transparent);
+  color: var(--league-accent);
 }
 
 .club-search {
@@ -595,16 +755,65 @@ input[type="search"]::-webkit-search-cancel-button {
   @apply font-display text-3xl leading-tight font-bold tracking-tight text-balance sm:text-5xl;
 }
 
-.club-heading {
-  @apply mb-6 flex items-center gap-4 sm:mb-8;
+.club-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card-elevated) 88%, var(--background)),
+    color-mix(in srgb, var(--card) 94%, var(--background))
+  );
+  padding: 1.5rem;
+  box-shadow: var(--shadow-card);
+  --club-accent: var(--club-accent-dark);
 }
 
-.club-heading .club-heading-badge {
-  @apply size-16 border-current text-lg sm:size-20 sm:text-xl;
+@media (min-width: 640px) {
+  .club-hero {
+    padding: 2rem;
+  }
+}
+
+.light .club-hero {
+  background: var(--card);
+  --club-accent: var(--club-accent-light);
+}
+
+.club-hero-strip {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 4px;
+  background: var(--club-accent);
+}
+
+.club-hero-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 10% 15%,
+    color-mix(in srgb, var(--club-accent) 22%, transparent),
+    transparent 58%
+  );
+  pointer-events: none;
+}
+
+.light .club-hero-glow {
+  background: radial-gradient(
+    circle at 10% 15%,
+    color-mix(in srgb, var(--club-accent) 12%, transparent),
+    transparent 58%
+  );
+}
+
+.club-hero .club-heading-badge {
+  @apply size-16 border-2 text-lg sm:size-20 sm:text-xl;
 }
 
 .club-summary {
-  @apply grid gap-3 sm:grid-cols-2;
+  @apply grid gap-4 sm:grid-cols-2;
 }
 
 .score-panel {
@@ -617,23 +826,62 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .club-form {
-  @apply flex flex-wrap gap-1.5;
+  @apply flex flex-wrap gap-2;
 }
 
-.form-chip {
-  @apply grid size-9 place-items-center rounded-md bg-muted text-sm font-bold;
+.form-dot {
+  @apply grid size-10 place-items-center rounded-full font-display text-sm font-bold;
 }
 
-.form-chip[data-result="W"] {
+.form-dot-sm {
+  @apply size-8 shrink-0 text-xs;
+}
+
+.form-dot[data-result="W"] {
   @apply bg-primary text-primary-foreground;
 }
 
-.form-chip[data-result="L"] {
-  @apply border border-current;
+.form-dot[data-result="D"] {
+  @apply border border-border text-foreground;
+  background-color: var(--muted);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 4px,
+    rgba(148, 163, 184, 0.22) 4px,
+    rgba(148, 163, 184, 0.22) 8px
+  );
 }
 
-.form-chip abbr {
+.form-dot[data-result="L"] {
+  @apply border-2 bg-transparent;
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+}
+
+.form-dot abbr {
   @apply no-underline;
+}
+
+.form-legend-dot {
+  @apply inline-block size-2.5 rounded-full;
+}
+
+.form-legend-dot[data-result="W"] {
+  @apply bg-primary;
+}
+
+.form-legend-dot[data-result="D"] {
+  @apply border border-border bg-muted-foreground/60;
+}
+
+.form-legend-dot[data-result="L"] {
+  @apply border-2 bg-transparent;
+  border-color: var(--accent-amber);
+}
+
+.club-result-row {
+  @apply flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 sm:px-5;
 }
 
 .detail-section {
@@ -888,15 +1136,65 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .league-nav {
-  @apply mb-5 flex flex-wrap gap-2 text-sm;
+  @apply flex flex-wrap gap-2 text-sm;
 }
 
-.league-nav a {
-  @apply rounded-full border border-border px-3.5 py-2 text-muted-foreground transition-colors hover:bg-card hover:text-foreground;
+.league-nav-chip {
+  @apply inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card/85 px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground;
 }
 
-.league-nav a[aria-current="page"] {
-  @apply border-primary bg-card text-primary font-semibold;
+.league-nav-chip[aria-current="page"] {
+  border-color: var(--league-accent);
+  background: color-mix(in srgb, var(--league-accent) 14%, var(--card));
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+.light .league-nav-chip[aria-current="page"] {
+  color: var(--league-accent);
+}
+
+.league-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card-elevated) 88%, var(--background)),
+    color-mix(in srgb, var(--card) 94%, var(--background))
+  );
+  padding: 1.5rem;
+  box-shadow: var(--shadow-card);
+}
+
+@media (min-width: 640px) {
+  .league-hero {
+    padding: 2rem;
+  }
+}
+
+.light .league-hero {
+  background: var(--card);
+}
+
+.league-hero-strip {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--league-from), var(--league-to));
+}
+
+.league-hero-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 12% 18%,
+    var(--league-glow) 0%,
+    transparent 58%
+  );
+  pointer-events: none;
 }
 
 .league-filters {
@@ -904,19 +1202,19 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .league-filters label {
-  @apply grid gap-1 text-sm text-muted-foreground;
+  @apply grid gap-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase;
 }
 
 .league-filters select {
-  @apply min-h-11 rounded-lg border border-border bg-card px-3 text-foreground;
+  @apply min-h-11 rounded-xl border border-border bg-surface/90 px-3 text-sm font-medium text-foreground;
 }
 
 .league-filters button {
-  @apply min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground;
+  @apply min-h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground transition-opacity hover:opacity-90;
 }
 
 .league-result {
-  @apply grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(5.5rem,.45fr)] items-center gap-3 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_10rem] sm:px-4;
+  @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40 sm:px-5;
 }
 
 .league-result-teams {
@@ -924,7 +1222,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .league-result-teams a {
-  @apply flex min-h-11 min-w-0 items-center gap-2 text-sm font-medium hover:text-primary;
+  @apply flex min-h-11 min-w-0 items-center gap-2.5 text-sm font-semibold text-foreground hover:text-primary;
 }
 
 .league-result-teams .club-badge {
@@ -935,8 +1233,8 @@ input[type="search"]::-webkit-search-cancel-button {
   @apply grid justify-items-end text-end;
 }
 
-.league-result-link {
-  @apply min-h-8 font-semibold text-primary hover:underline;
+.league-result-pill {
+  @apply inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-surface/85 px-3 py-1.5 transition-colors hover:border-primary;
 }
 
 .league-standings {
@@ -945,7 +1243,11 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .league-standings th,
 .league-standings td {
-  @apply border-b border-border px-1.5 py-2 text-end sm:px-3;
+  @apply border-b border-border/80 px-2.5 py-2.5 text-end sm:px-4;
+}
+
+.league-standings tbody tr:hover {
+  @apply bg-muted/40;
 }
 
 .league-standings th:nth-child(2) {
@@ -953,7 +1255,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .league-standings thead {
-  @apply text-xs text-muted-foreground;
+  @apply bg-surface/50 text-xs font-semibold tracking-wider text-muted-foreground uppercase;
 }
 
 .model-table th:first-child {
@@ -1027,7 +1329,8 @@ input[type="search"]::-webkit-search-cancel-button {
     scroll-behavior: auto !important;
   }
 
-  .ambient-beams {
+  .ambient-beams,
+  .home-hero-glow {
     animation: none !important;
   }
 }
