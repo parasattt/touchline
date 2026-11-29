@@ -157,6 +157,7 @@ test.describe("light theme with reduced motion", () => {
 
     for (const path of [
       "/en",
+      "/en/predictions",
       "/en/clubs/northbridge",
       "/en/matches/match-example-13",
       "/en/leagues/PL",

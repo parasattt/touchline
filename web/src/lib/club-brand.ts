@@ -1,4 +1,4 @@
-export const clubSurfaces = { dark: "#1a231e", light: "#fcfcf6" } as const;
+export const clubSurfaces = { dark: "#101829", light: "#ffffff" } as const;
 
 type RGB = [number, number, number];
 const black: RGB = [0, 0, 0];
