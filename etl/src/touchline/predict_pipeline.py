@@ -2,18 +2,21 @@
 
 Fits the tuned hybrid Dixon-Coles baseline per Top-5 league, computes Form Ratings,
 Probable XIs, coherent scorer scenarios, and localized (en/kk/ru) cached predictions
-for upcoming fixtures, scores finished predicted matches into ``evaluations``, and
-exports contract-validated static JSON under ``data/exports/``.
+for upcoming fixtures, scores finished predicted matches into ``evaluations``, emits
+GitHub Actions step summaries & fail-loud fallback warnings, and exports
+contract-validated static JSON under ``data/exports/``.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import TextIO
 
 from touchline.config import CURRENT_SEASON, TOP5_COMPETITIONS, Settings
 from touchline.db.store import TouchlineStore
@@ -39,6 +42,77 @@ from touchline.models.scorer_allocator import load_goal_timings_from_store
 
 logger = logging.getLogger("touchline.predict_pipeline")
 
+FALLBACK_WARNING_THRESHOLD = 0.10
+
+
+def emit_step_summary_and_warnings(
+    *,
+    as_of_date: str,
+    model_used: str,
+    predicted_matches: int,
+    llm_calls_made: int,
+    llm_generated: int,
+    cache_hits: int,
+    fallback_generated: int,
+    cached_fallbacks: int,
+    evaluated_predictions: int,
+    step_summary_path: Path | None = None,
+    annotation_stream: TextIO | None = None,
+) -> tuple[float, bool]:
+    """Write telemetry to ``GITHUB_STEP_SUMMARY`` and emit ``::warning::`` if fallback > 10%.
+
+    Returns ``(effective_fallback_rate, warning_emitted)``.
+    """
+    total_localized = cache_hits + llm_generated + fallback_generated
+    total_fallbacks = fallback_generated + cached_fallbacks
+    fresh_attempts = llm_generated + fallback_generated
+
+    overall_fallback_rate = (total_fallbacks / total_localized) if total_localized > 0 else 0.0
+    fresh_fallback_rate = (fallback_generated / fresh_attempts) if fresh_attempts > 0 else 0.0
+    effective_rate = max(overall_fallback_rate, fresh_fallback_rate)
+
+    warning_emitted = total_localized > 0 and effective_rate > FALLBACK_WARNING_THRESHOLD
+    warning_msg = (
+        f"LLM fallback rate {effective_rate * 100:.1f}% exceeded 10.0% threshold "
+        f"(model={model_used}, fresh_fallbacks={fallback_generated}/{fresh_attempts}, "
+        f"total_fallbacks={total_fallbacks}/{total_localized}, calls_made={llm_calls_made})."
+    )
+    if warning_emitted:
+        logger.warning(warning_msg)
+        stream = annotation_stream if annotation_stream is not None else sys.stdout
+        print(
+            f"::warning title=Touchline LLM fallback rate exceeded 10%::{warning_msg}", file=stream
+        )
+
+    target_path = step_summary_path
+    if target_path is None:
+        env_summary = os.getenv("GITHUB_STEP_SUMMARY", "").strip()
+        if env_summary:
+            target_path = Path(env_summary)
+
+    if target_path is not None:
+        status_badge = "WARNING (>10% fallback)" if warning_emitted else "OK"
+        lines = [
+            f"### Touchline Prediction Run (`as_of={as_of_date}`)",
+            "",
+            "| Metric | Value |",
+            "| --- | --- |",
+            f"| Model used | `{model_used}` |",
+            f"| Upcoming matches processed | {predicted_matches} |",
+            f"| LLM API calls made | {llm_calls_made} |",
+            f"| LLM predictions generated | {llm_generated} |",
+            f"| SQLite cache hits | {cache_hits} |",
+            f"| Fallback count (fresh / total) | {fallback_generated} / {total_fallbacks} |",
+            f"| Fallback rate | {effective_rate * 100:.1f}% ({status_badge}) |",
+            f"| Finished predictions evaluated | {evaluated_predictions} |",
+            "",
+        ]
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        with target_path.open("a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+
+    return effective_rate, warning_emitted
+
 
 def run_prediction_and_evaluation_pipeline(
     store: TouchlineStore,
@@ -51,6 +125,9 @@ def run_prediction_and_evaluation_pipeline(
     exports_dir: Path = DEFAULT_EXPORTS_DIR,
     season_id: str = CURRENT_SEASON,
     force_refresh: bool = False,
+    now_utc: datetime | None = None,
+    step_summary_path: Path | None = None,
+    annotation_stream: TextIO | None = None,
 ) -> dict[str, int]:
     """Evaluate finished predictions, generate cached upcoming predictions, and export JSON."""
     logger.info("Running Phase 3 prediction & evaluation pipeline as_of=%s", as_of_date)
@@ -69,10 +146,17 @@ def run_prediction_and_evaluation_pipeline(
 
     horizon_end = (date.fromisoformat(as_of_date) + timedelta(days=horizon_days)).isoformat()
     client = create_llm_client(settings)
+    model_used = (
+        f"{client.provider_name}:{client.model_name}"
+        if client is not None and client.is_configured
+        else f"deterministic_fallback(unconfigured:{settings.llm_provider}:{settings.llm_model})"
+    )
 
     generated_matches = 0
     cache_hits = 0
-    llm_calls = 0
+    cached_fallbacks = 0
+    llm_generated = 0
+    llm_calls_made = 0
     fallbacks = 0
 
     try:
@@ -126,6 +210,7 @@ def run_prediction_and_evaluation_pipeline(
                     form_ratings=ratings,
                     goal_timings=timings,
                     as_of_date=as_of_date,
+                    now_utc=now_utc,
                 )
                 trilingual = generate_trilingual_prediction(
                     store,
@@ -136,12 +221,15 @@ def run_prediction_and_evaluation_pipeline(
                 )
                 generated_matches += 1
                 for gp in trilingual.by_lang.values():
+                    llm_calls_made += gp.llm_calls_made
                     if gp.cache_hit:
                         cache_hits += 1
+                        if gp.used_fallback:
+                            cached_fallbacks += 1
                     elif gp.used_fallback:
                         fallbacks += 1
                     else:
-                        llm_calls += 1
+                        llm_generated += 1
     finally:
         if client is not None:
             client.close()
@@ -150,11 +238,27 @@ def run_prediction_and_evaluation_pipeline(
     if export_json:
         export_counts = export_static_site(store, exports_dir)
 
+    emit_step_summary_and_warnings(
+        as_of_date=as_of_date,
+        model_used=model_used,
+        predicted_matches=generated_matches,
+        llm_calls_made=llm_calls_made,
+        llm_generated=llm_generated,
+        cache_hits=cache_hits,
+        fallback_generated=fallbacks,
+        cached_fallbacks=cached_fallbacks,
+        evaluated_predictions=len(evals),
+        step_summary_path=step_summary_path,
+        annotation_stream=annotation_stream,
+    )
+
     summary = {
         "predicted_matches": generated_matches,
         "cache_hits": cache_hits,
-        "llm_generated": llm_calls,
+        "llm_calls_made": llm_calls_made,
+        "llm_generated": llm_generated,
         "fallback_generated": fallbacks,
+        "cached_fallbacks": cached_fallbacks,
         "evaluated_predictions": len(evals),
         **{f"exported_{k}": v for k, v in export_counts.items()},
     }
@@ -183,6 +287,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--force-refresh", action="store_true", help="Bypass SQLite prediction cache"
     )
+    parser.add_argument(
+        "--now-utc",
+        default=None,
+        help="Optional reference UTC timestamp (ISO-8601) for T-24h / T-1h cache windowing",
+    )
     args = parser.parse_args(argv)
 
     parsed_langs: list[SupportedLang] = []
@@ -190,6 +299,14 @@ def main(argv: list[str] | None = None) -> None:
         code = raw.strip()
         if code in SUPPORTED_LANGS:
             parsed_langs.append(code)
+
+    now_dt: datetime
+    if args.now_utc:
+        now_dt = datetime.fromisoformat(args.now_utc.replace("Z", "+00:00"))
+        if now_dt.tzinfo is None:
+            now_dt = now_dt.replace(tzinfo=UTC)
+    else:
+        now_dt = datetime.now(UTC)
 
     settings = Settings.from_env()
     store = TouchlineStore(settings.db_path)
@@ -202,6 +319,7 @@ def main(argv: list[str] | None = None) -> None:
             langs=parsed_langs or SUPPORTED_LANGS,
             export_json=not args.skip_export,
             force_refresh=args.force_refresh,
+            now_utc=now_dt,
         )
         print("Prediction & evaluation completed:", summary)
     finally:

@@ -1,0 +1,161 @@
+# Touchline LLM Model Evaluation Report
+
+- **Generated (UTC):** `2026-11-29T06:31:00Z`
+- **Reference date (`as_of`):** `2026-11-29`
+- **Provider:** `gemini`
+- **Sample size:** 30 upcoming matches across Top-5 leagues × 3 locales (`en, kk, ru`) = 90 predictions per model
+- **Structured output:** Native provider JSON-schema mode (`LlmNarrativeOutput`), temperature `0.1`, strict domain validator + at most 1 error-feedback retry.
+
+## 1. Live `list-models` Discovery (Zero Guessed IDs)
+
+- **Flash-Lite candidate:** `gemini-3.5-flash-lite`
+- **Flash candidate:** `gemini-3.8-flash`
+- **Pro upper-reference candidate:** `gemini-3.1-pro-preview`
+- **Skipped / not listed:** None (all expected candidates present)
+- **Total listed `generateContent` models:** 49
+
+## 2. Per-Model Benchmark Metrics
+
+| Model | Tier | N | First-try valid | Retries | Domain viol. (1st / final) | Final fallback | Latency p50 / p95 (ms) | Mean tokens (in / out) | Est. cost / 1,000 preds | Rule pass |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| `gemini-3.5-flash-lite` | flash-lite | 90 | 90/90 (100.0%) | 0 | 0 / 0 | 0 (0.0%) | 1894 / 8652 | 3569 / 443 | $0.534 | **PASS** |
+| `gemini-3.8-flash` | flash | 90 | 0/90 (0.0%) | 0 | 0 / 0 | 90 (100.0%) | 0 / 0 | 0 / 0 | N/A | **FAIL** |
+| `gemini-3.1-pro-preview` | pro | 90 | 0/90 (0.0%) | 0 | 0 / 0 | 90 (100.0%) | 0 / 0 | 0 / 0 | N/A | **FAIL** |
+
+**Live availability notes:**
+- `gemini-3.8-flash` (flash): quota-exhausted: gemini HTTP 429 quota exhausted for gemini-3.8-flash: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, h
+- `gemini-3.1-pro-preview` (pro): quota-exhausted: gemini HTTP 429 quota exhausted for gemini-3.1-pro-preview: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, h
+
+## 3. Selection Decision
+
+**Rule:** Choose the cheapest candidate with first-try validity `>= 95%`, `0` domain violations after retry, and `0` final fallbacks.
+
+- **Selected default model:** `gemini-3.5-flash-lite` (`flash-lite` tier, 100.0% first-try valid, 0 final domain violations, 0 fallbacks, p50 `1894 ms`, est. `$0.534` per 1,000 predictions; est. $0.10/1M in, $0.40/1M out (flash-lite tier)).
+
+## 4. Side-by-Side `why` Samples (`kk`, `ru`, `en`)
+
+### [PL] Everton vs Liverpool (`eng-premier-league:2026-27:everton:vs:liverpool`)
+
+**Locale `kk`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1935 ms): Ливерпуль командасы турнир кестесінде 4-орында келеді және өзара соңғы кездесулердің көбінде басым түскен. Эвертон өз алаңында ұпай жинауға тырысса да, негізгі қорғаушы Джеймс Тарковскийдің шеттетілуі қорғанысқа салмақ түсіреді. Арне Слот шәкірттері бұл ойында тең есепті немесе минималды басымдықты сақтап қалуға тырысады.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Liverpool сырт алаңда Everton командасынан 47% басымдыққа ие (күтілетін голдар: 1.11–1.56). Соңғы лига матчтарындағы көрсеткіштер (Everton: L-W-W-L-L; Liverpool: W-W-L-W-W) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Alexander Isak тарапынан күтіледі.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Liverpool сырт алаңда Everton командасынан 47% басымдыққа ие (күтілетін голдар: 1.11–1.56). Соңғы лига матчтарындағы көрсеткіштер (Everton: L-W-W-L-L; Liverpool: W-W-L-W-W) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Alexander Isak тарапынан күтіледі.
+
+**Locale `ru`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1944 ms): Ливерпуль занимает 4-е место в турнирной таблице и демонстрирует более высокие средние показатели ожидаемых голов в атаке по сравнению с Эвертоном. Хозяева поля под руководством Дэвида Мойеса испытывают кадровые трудности из-за дисквалификации Джеймса Тарковского. Тем не менее, Эвертон обладает неплохим показателем очков за игру на своем поле, что помогает им удерживать ничейный результат в упорной борьбе.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Liverpool имеет преимущество в гостях (47% на победу) над Everton, опережая соперника по ожидаемым голам (1.56 против 1.11). Текущая форма в лиге (Everton: L-W-W-L-L; Liverpool: W-W-L-W-W) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Alexander Isak.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Liverpool имеет преимущество в гостях (47% на победу) над Everton, опережая соперника по ожидаемым голам (1.56 против 1.11). Текущая форма в лиге (Everton: L-W-W-L-L; Liverpool: W-W-L-W-W) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Alexander Isak.
+
+**Locale `en`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1899 ms): Liverpool holds a stronger league position and higher Elo rating of 1679.5 compared to Everton's 1562.9, reflecting their superior recent form and higher expected goals average. However, Everton benefits from home venue support under David Moyes and a solid venue split points-per-game record to challenge their visitors. A tightly contested fixture is expected with both sides finding the net before sharing the points.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Liverpool hold a 47% away advantage over Everton, with expected goals projected at 1.56 to 1.11. Recent league form stands at L-W-W-L-L for Everton versus W-W-L-W-W for Liverpool, pointing to 1–1 as the most likely scoreline. Alexander Isak leads the projected attacking threat, with estimated squad availability flagging James Tarkowski as a doubt.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Liverpool hold a 47% away advantage over Everton, with expected goals projected at 1.56 to 1.11. Recent league form stands at L-W-W-L-L for Everton versus W-W-L-W-W for Liverpool, pointing to 1–1 as the most likely scoreline. Alexander Isak leads the projected attacking threat, with estimated squad availability flagging James Tarkowski as a doubt.
+
+### [PD] Valencia vs Osasuna (`esp-la-liga:2026-27:valencia:vs:osasuna`)
+
+**Locale `kk`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1787 ms): Валенсия мен Осасуна өзара кездесулерде тең нәтижелерді жиі көрсетеді. Валенсия өз алаңында ұпай алуға тырысса, Осасуна қонақта қауіпті шабуылдар ұйымдастыра алады. Бұл ойында екі команда да бір-бір голдан соғып, тең нәтижеге қол жеткізуі ықтимал.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Valencia CF өз алаңында CA Osasuna клубына қарсы 44% басымдықпен фаворит саналады (күтілетін голдар: 1.35–1.04). Соңғы лига матчтарындағы көрсеткіштер (Valencia: W-L-W-L-D; Osasuna: W-D-L-L-W) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Ante Budimir тарапынан күтіледі.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Valencia CF өз алаңында CA Osasuna клубына қарсы 44% басымдықпен фаворит саналады (күтілетін голдар: 1.35–1.04). Соңғы лига матчтарындағы көрсеткіштер (Valencia: W-L-W-L-D; Osasuna: W-D-L-L-W) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Ante Budimir тарапынан күтіледі.
+
+**Locale `ru`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1784 ms): Валенсия занимает 17-е место в турнирной таблице и имеет отрицательную разницу мячей, демонстрируя трудности в атаке с низким средним показателем голов. Осасуна располагается на 14-й строчке и также испытывает проблемы в защите, что делает ничейный исход вероятным сценарием. Очные встречи и текущие показатели ожидаемых голов указывают на равную борьбу на стадионе Месталья.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Valencia CF подходит к матчу фаворитом дома (44% на победу) против CA Osasuna с преимуществом по ожидаемым голам 1.35 против 1.04. Текущая форма в лиге (Valencia: W-L-W-L-D; Osasuna: W-D-L-L-W) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Ante Budimir.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Valencia CF подходит к матчу фаворитом дома (44% на победу) против CA Osasuna с преимуществом по ожидаемым голам 1.35 против 1.04. Текущая форма в лиге (Valencia: W-L-W-L-D; Osasuna: W-D-L-L-W) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Ante Budimir.
+
+**Locale `en`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1679 ms): Valencia CF and CA Osasuna meet at Mestalla Stadium in a tightly contested La Liga fixture where both sides sit close in the lower half of the standings. Recent metrics highlight balanced attacking outputs, pointing towards a tightly fought draw with both teams finding the back of the net.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Valencia CF enter as 44% home favourites against CA Osasuna, carrying an expected-goals edge of 1.35 to 1.04. Recent league form stands at W-L-W-L-D for Valencia versus W-D-L-L-W for Osasuna, pointing to 1–1 as the most likely scoreline. Ante Budimir leads the projected attacking threat, with estimated squad availability flagging Alejandro Catena as a doubt.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Valencia CF enter as 44% home favourites against CA Osasuna, carrying an expected-goals edge of 1.35 to 1.04. Recent league form stands at W-L-W-L-D for Valencia versus W-D-L-L-W for Osasuna, pointing to 1–1 as the most likely scoreline. Ante Budimir leads the projected attacking threat, with estimated squad availability flagging Alejandro Catena as a doubt.
+
+### [BL1] Freiburg vs RB Leipzig (`ger-bundesliga:2026-27:sc-freiburg:vs:rb-leipzig`)
+
+**Locale `kk`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 2089 ms): Фрайбург өз алаңында ұпай жинауда тұрақтылық танытып келеді және турнир кестесінде 3-орында келеді. РБ Лейпциг командасы шабуылда жоғары нәтиже көрсеткенімен, бұл кездесу тең есеппен аяқталуға жақын. Екі команда да өзара тартысты ойын өрнегін көрсетеді деп күтілуде.
+- **`gemini-3.8-flash`** (fallback, 0 ms): SC Freiburg (35%) мен RB Leipzig (40%) арасындағы тепе-теңдік өте жақын: күтілетін голдар 1.52–1.63, тең ойын ықтималдығы 25%. Соңғы лига матчтарындағы көрсеткіштер (Freiburg: W-W-W-L-L; RB Leipzig: W-W-W-W-L) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Igor Matanovic тарапынан күтіледі.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): SC Freiburg (35%) мен RB Leipzig (40%) арасындағы тепе-теңдік өте жақын: күтілетін голдар 1.52–1.63, тең ойын ықтималдығы 25%. Соңғы лига матчтарындағы көрсеткіштер (Freiburg: W-W-W-L-L; RB Leipzig: W-W-W-W-L) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Igor Matanovic тарапынан күтіледі.
+
+**Locale `ru`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 7516 ms): Файрбург играет на своем поле и занимает 3-е место в таблице, обладая всего на одно очко больше, чем РБ Лейпциг. Гости демонстрируют высокуюю результативность в атаке, но обе команды имеют близкие показатели и статистику, что предопределяет напряженную борьбу.
+- **`gemini-3.8-flash`** (fallback, 0 ms): SC Freiburg (35%) и RB Leipzig (40%) подходят к встрече с близкими показателями (xG 1.52–1.63, вероятность ничьей 25%). Текущая форма в лиге (Freiburg: W-W-W-L-L; RB Leipzig: W-W-W-W-L) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Igor Matanovic.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): SC Freiburg (35%) и RB Leipzig (40%) подходят к встрече с близкими показателями (xG 1.52–1.63, вероятность ничьей 25%). Текущая форма в лиге (Freiburg: W-W-W-L-L; RB Leipzig: W-W-W-W-L) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Igor Matanovic.
+
+**Locale `en`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1893 ms): SC Freiburg sits third in the Bundesliga with 22 points, closely followed by RB Leipzig in fourth with 21 points. RB Leipzig enters this fixture averaging 3.4 goals per match recently, while Freiburg maintains a strong home venue split with 2.4 PPG. A balanced tactical battle is expected at the Europa-Park Stadion between two evenly matched sides.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Little separates SC Freiburg (35%) and RB Leipzig (40%), with expected goals closely matched at 1.52–1.63 and a 25% draw chance. Recent league form stands at W-W-W-L-L for Freiburg versus W-W-W-W-L for RB Leipzig, pointing to 1–1 as the most likely scoreline. Igor Matanovic leads the projected attacking threat across the expected starting XIs.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Little separates SC Freiburg (35%) and RB Leipzig (40%), with expected goals closely matched at 1.52–1.63 and a 25% draw chance. Recent league form stands at W-W-W-L-L for Freiburg versus W-W-W-W-L for RB Leipzig, pointing to 1–1 as the most likely scoreline. Igor Matanovic leads the projected attacking threat across the expected starting XIs.
+
+### [SA] Udinese vs Fiorentina (`ita-serie-a:2026-27:udinese:vs:fiorentina`)
+
+**Locale `kk`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 2112 ms): Удинезе командасы өз алаңында төмен көрсеткіш көрсетіп, соңғы бес ойында жиі ұтылуда. Фиорентинаның Эло рейтингі жоғарырақ болғанымен, қорғаныстағы осалдықтар тең нәтиже ықтималдығын арттырады. Франко Мастантуоно мен Николò Дзаньоло өз мүмкіндіктерін пайдаланып гол соғады деп күтілуде.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Fiorentina сырт алаңда Udinese командасынан 45% басымдыққа ие (күтілетін голдар: 1.32–1.62). Соңғы лига матчтарындағы көрсеткіштер (Udinese: D-L-L-D-L; Fiorentina: L-D-W-D-L) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Franco Mastantuono тарапынан күтіледі.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Fiorentina сырт алаңда Udinese командасынан 45% басымдыққа ие (күтілетін голдар: 1.32–1.62). Соңғы лига матчтарындағы көрсеткіштер (Udinese: D-L-L-D-L; Fiorentina: L-D-W-D-L) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Franco Mastantuono тарапынан күтіледі.
+
+**Locale `ru`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 2181 ms): Удинезе находится на двадцатом месте в турнирной таблице и испытывает трудности в обороне, пропуская в среднем по два мяча за игру. Фиорентина располагается выше и показывает более высокую результативность в атаке благодаря Франко Мастантуоно. Тем не менее, фактор домашнего поля на стадионе Фриули и активность Николо Дзаньоло помогут хозяевам вырвать ничью.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Fiorentina имеет преимущество в гостях (45% на победу) над Udinese, опережая соперника по ожидаемым голам (1.62 против 1.32). Текущая форма в лиге (Udinese: D-L-L-D-L; Fiorentina: L-D-W-D-L) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Franco Mastantuono.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Fiorentina имеет преимущество в гостях (45% на победу) над Udinese, опережая соперника по ожидаемым голам (1.62 против 1.32). Текущая форма в лиге (Udinese: D-L-L-D-L; Fiorentina: L-D-W-D-L) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Franco Mastantuono.
+
+**Locale `en`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 11212 ms): Udinese struggles at Stadio Friuli with a meager venue split of 0.17 points per game and occupy the bottom of the table. Fiorentina holds a higher Elo rating and better recent attacking output with 1.8 goals per game on average. A tight scoreline is expected as both sides look to shore up defensively.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Fiorentina hold a 45% away advantage over Udinese, with expected goals projected at 1.62 to 1.32. Recent league form stands at D-L-L-D-L for Udinese versus L-D-W-D-L for Fiorentina, pointing to 1–1 as the most likely scoreline. Franco Mastantuono leads the projected attacking threat across the expected starting XIs.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Fiorentina hold a 45% away advantage over Udinese, with expected goals projected at 1.62 to 1.32. Recent league form stands at D-L-L-D-L for Udinese versus L-D-W-D-L for Fiorentina, pointing to 1–1 as the most likely scoreline. Franco Mastantuono leads the projected attacking threat across the expected starting XIs.
+
+### [FL1] Auxerre vs Marseille (`fra-ligue-1:2026-27:auxerre:vs:marseille`)
+
+**Locale `kk`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1475 ms): Осер өз алаңында ұпай жинауға тырысады, бірақ Марсельдің соңғы матчтардағы нәтижелері өте жақсы. Екі команда да гол соғып, матч тең есеппен аяқталуы ықтимал.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Olympique de Marseille сырт алаңда AJ Auxerre командасынан 42% басымдыққа ие (күтілетін голдар: 1.50–1.70). Соңғы лига матчтарындағы көрсеткіштер (Auxerre: D-L-L-D-W; Marseille: L-W-W-W-W) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Cameron Archer тарапынан күтіледі.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Olympique de Marseille сырт алаңда AJ Auxerre командасынан 42% басымдыққа ие (күтілетін голдар: 1.50–1.70). Соңғы лига матчтарындағы көрсеткіштер (Auxerre: D-L-L-D-W; Marseille: L-W-W-W-W) ең ықтимал есеп ретінде 1–1 нәтижесін көрсетеді. Шабуылдағы басты қауіп Cameron Archer тарапынан күтіледі.
+
+**Locale `ru`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1788 ms): Марсель демонстрирует сильную серию из четырех побед подряд, обладая высоким рейтингом Эло и опасным нападением во главе с Амином Гуири. Однако Осер на своем поле способен оказать серьезное сопротивление благодаря Кэмерону Арчеру, забивающему в домашних матчах. Учитывая проблемы обоих клубов в защите с высокими показателями пропущенных голов, команды обмениваются результативными ударами.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Olympique de Marseille имеет преимущество в гостях (42% на победу) над AJ Auxerre, опережая соперника по ожидаемым голам (1.70 против 1.50). Текущая форма в лиге (Auxerre: D-L-L-D-W; Marseille: L-W-W-W-W) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Cameron Archer.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Olympique de Marseille имеет преимущество в гостях (42% на победу) над AJ Auxerre, опережая соперника по ожидаемым голам (1.70 против 1.50). Текущая форма в лиге (Auxerre: D-L-L-D-W; Marseille: L-W-W-W-W) делает счёт 1–1 наиболее вероятным сценарием. Главная угроза в атаке исходит от Cameron Archer.
+
+**Locale `en`**
+
+- **`gemini-3.5-flash-lite`** (1st-try, 1682 ms): AJ Auxerre sits 15th in the league table with a negative goal difference and has struggled defensively, conceding heavily in recent matches. Meanwhile, Olympique de Marseille boasts a higher Elo rating and superior recent form with four wins in their last five outings. Expect a tightly contested encounter where Marseille's attacking quality helps them secure a score draw at Stade de l'Abbé-Deschamps.
+- **`gemini-3.8-flash`** (fallback, 0 ms): Olympique de Marseille hold a 42% away advantage over AJ Auxerre, with expected goals projected at 1.70 to 1.50. Recent league form stands at D-L-L-D-W for Auxerre versus L-W-W-W-W for Marseille, pointing to 1–1 as the most likely scoreline. Cameron Archer leads the projected attacking threat, with estimated squad availability flagging Emerson as a doubt.
+- **`gemini-3.1-pro-preview`** (fallback, 0 ms): Olympique de Marseille hold a 42% away advantage over AJ Auxerre, with expected goals projected at 1.70 to 1.50. Recent league form stands at D-L-L-D-W for Auxerre versus L-W-W-W-W for Marseille, pointing to 1–1 as the most likely scoreline. Cameron Archer leads the projected attacking threat, with estimated squad availability flagging Emerson as a doubt.
+
+## 5. Supplemental Live Observations (Legacy Deprecation & Flash-Tier Sample)
+
+- **Legacy `gemini-2.5-flash` & `gemini-2.5-pro` (`2026-11-29T05:35Z` live probe):** Both returned `HTTP 404 NOT_FOUND` (`"This model ... is no longer available to new users"`), confirming that new keys silently fall back to template text under the old default.
+- **Responsive Flash-tier comparison (`gemini-3.6-flash`, measured `2026-11-29T05:51:51Z` before Free Tier's `20 RPD` cap):**
+  - First 10 live calls before `GenerateRequestsPerDayPerProjectPerModel-FreeTier (limit: 20)` hit: **10/10 (`100.0%`) first-try valid**, `0` retries, `0` domain violations, latency **p50 `12,565 ms` / p95 `66,173 ms`**, mean tokens **3,366 in / 1,586 out** (includes reasoning tokens), estimated cost **`$4.976` per 1,000 predictions** (~9.3× higher cost and ~6.6× slower than `gemini-3.5-flash-lite`).
+  - Sample `gemini-3.6-flash` outputs for direct reading alongside `gemini-3.5-flash-lite` above:
+    - **Everton vs Liverpool (`kk`, 14,894 ms):** Ливерпуль соңғы бес матчтың төртеуінде жеңіске жетіп, ойын сайын орта есеппен 2.2 гол соғу көрсеткішін көрсетіп отыр. Ал Эвертон сапында негізгі қорғаушы Джеймс Тарковскидің шеттетілуі алаң иелерінің қорғанысына үлкен соққы болғанымен, өз алаңындағы принципиалды дербиде команда тартысты ойын көрсетіп, матч 1:1 есебімен тең аяқталуы мүмкін.
+    - **Everton vs Liverpool (`ru`, 7,165 ms):** Ливерпуль под руководством Арне Слота выиграл 4 из последних 5 матчей и забивает в среднем 2.2 гола за игру. Однако Эвертон на своем стадионе удерживает высокий показатель набранных очков (2.0 PPG), а лидер атаки хозяев Тиерно Барри находится в отличной форме.
+    - **Valencia vs Osasuna (`kk`, 75,165 ms):** Валенсия соңғы матчтарда орташа 0.6 гол соққанымен, қорғаныста 1.0 гол өткізу көрсеткішін сақтап отыр. Осасуна да соңғы пәндерде орташа 1.0 гол соғып, тұрақты ойын өрнегін көрсетіп келеді. Қос тараптың шабуыл әлеуеті мен қорғаныстағы теңгерімі бұл кездесудің 1:1 есебімен тең аяқталуына негіз болады.
+    - **Valencia vs Osasuna (`ru`, 10,236 ms):** «Валенсия» показывает низкую результативность, забивая в среднем лишь 0.6 гола за последние 5 игр, тогда как «Осасуна» создает больше остроты со средним xG 1.48. При этом гости вынуждены обходиться без дисквалифицированного защитника Алехандро Катены, что ослабит их собственную оборону. С учетом этих показателей самым логичным и ожидаемым итогом встречи на «Месталье» выглядит ничья 1:1.
+    - **Freiburg vs RB Leipzig (`kk`, 55,183 ms):** Фрайбург бұл маусымда өз алаңында өте жинақы ойнап, орташа есеппен 2.4 ұпай еншілеп келеді. Ал РБ Лейпциг соңғы кездесулерде орташа 3.4 гол және 3.11 xG көрсеткішімен шабуылда аса қауіпті. Қос команданың қазіргі бабы тең дәрежеде болғандықтан, тартысты ойын 1:1 есебімен аяқталуы ықтимал.
+    - **Freiburg vs RB Leipzig (`ru`, 52,905 ms):** Фрайбург демонстрирует отличную домашнюю форму, набирая в среднем 2.4 очка за игру на Европа-Парк Штадион. В то же время РБ Лейпциг забивает в среднем 3.4 гола за матч в последних пяти турах и превосходит хозяев по Elo-рейтингу. Напряженный поединок претендентов на топ-4 должен завершиться боевой ничьей 1:1.
+
+## 6. Overriding the Model or Switching Providers
+
+- Override the model at any time via `LLM_MODEL=<model-id>` in `.env` or GitHub repository variables (`vars.LLM_MODEL`).
+- Switch providers via `LLM_PROVIDER`:
+  - **Gemini (default):** `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite` (or `gemini-3.8-flash` on paid tier), `LLM_API_KEY=<gemini-key>`.
+  - **OpenAI:** `LLM_PROVIDER=openai`, `LLM_MODEL=gpt-4o-mini` (or `gpt-4.1-mini`), `LLM_API_KEY=<openai-key>`.
+  - **Anthropic:** `LLM_PROVIDER=anthropic`, `LLM_MODEL=claude-haiku-4-5` (or `claude-sonnet-4-5`), `LLM_API_KEY=<anthropic-key>`.
+  - **OpenAI-compatible:** `LLM_PROVIDER=openai_compatible`, `LLM_BASE_URL=<endpoint>`, `LLM_MODEL=<model-id>`, `LLM_API_KEY=<key>`.
+- Re-run this benchmark anytime with:
+  ```bash
+  PYTHONPATH=etl/src .venv/bin/python -m touchline.llm.eval_harness --as-of 2026-11-29 --sample-size 30 --delay-s 2.2 --output docs/llm-model-eval.md
+  ```

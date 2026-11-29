@@ -18,8 +18,8 @@ import json
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import date
-from typing import Any
+from datetime import UTC, date, datetime
+from typing import Any, Literal
 
 from touchline.config import COMPETITIONS_BY_ID
 from touchline.db.store import TouchlineStore
@@ -121,6 +121,53 @@ class PredictionFeedbackSummary:
     away_club_feedback: ClubPredictionFeedback
 
 
+RefreshWindow = Literal["pre_24h", "t24h", "t1h"]
+
+
+def compute_refresh_window(
+    kickoff_utc: str | None,
+    *,
+    now_utc: datetime | None = None,
+) -> RefreshWindow:
+    """Bucket time-to-kickoff into coarse cache windows (``pre_24h``, ``t24h``, ``t1h``).
+
+    Ensures frequent matchday crons (every 20-30 min) do NOT invalidate ``inputs_hash``
+    when lineup/injury inputs are unchanged, while triggering deterministic refreshes
+    at the T-24h and T-1h pre-match milestones.
+    """
+    if now_utc is None or not kickoff_utc:
+        return "pre_24h"
+    raw = kickoff_utc.strip()
+    if raw.endswith("T00:00:00Z"):
+        # Date-only midnight sentinel (exact kickoff unknown): bucket by calendar days
+        try:
+            k_date = date.fromisoformat(raw[:10])
+        except ValueError:
+            return "pre_24h"
+        now_date = now_utc.astimezone(UTC).date()
+        delta_days = (k_date - now_date).days
+        if delta_days <= 0:
+            return "t1h"
+        if delta_days == 1:
+            return "t24h"
+        return "pre_24h"
+
+    try:
+        kickoff_dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if kickoff_dt.tzinfo is None:
+            kickoff_dt = kickoff_dt.replace(tzinfo=UTC)
+    except ValueError:
+        return "pre_24h"
+
+    now_aware = now_utc.replace(tzinfo=UTC) if now_utc.tzinfo is None else now_utc.astimezone(UTC)
+    hours_to_kickoff = (kickoff_dt - now_aware).total_seconds() / 3600.0
+    if hours_to_kickoff <= 1.5:
+        return "t1h"
+    if hours_to_kickoff <= 24.0:
+        return "t24h"
+    return "pre_24h"
+
+
 @dataclass(frozen=True)
 class MatchFeaturePack:
     """Complete leak-free feature pack + baseline + coherent scenario for one match."""
@@ -146,6 +193,31 @@ class MatchFeaturePack:
     data_gaps: tuple[str, ...]
     inputs_hash: str
     prediction_feedback: PredictionFeedbackSummary | None = None
+    refresh_window: RefreshWindow = "pre_24h"
+
+    def to_cache_key_dict(self) -> dict[str, Any]:
+        """Serialize strictly stable match inputs for ``inputs_hash`` cost-guard caching.
+
+        Excludes volatile fields (run timestamps, ``as_of_date``, and unrelated global
+        league-wide evaluation counters) so repeated matchday cron runs produce identical
+        hashes unless lineup/injury/club inputs change or the fixture enters the T-24h /
+        T-1h milestone window.
+        """
+        prompt_dict = self.to_llm_prompt_dict()
+        # Replace global cross-league evaluation counters with club-scoped feedback only
+        # so an unrelated match finishing elsewhere does not bust cache for all fixtures.
+        if self.prediction_feedback is not None and (
+            self.prediction_feedback.home_club_feedback.evaluated_matches > 0
+            or self.prediction_feedback.away_club_feedback.evaluated_matches > 0
+        ):
+            prompt_dict["recent_prediction_feedback"] = {
+                "home_club_feedback": asdict(self.prediction_feedback.home_club_feedback),
+                "away_club_feedback": asdict(self.prediction_feedback.away_club_feedback),
+            }
+        else:
+            prompt_dict["recent_prediction_feedback"] = None
+        prompt_dict["refresh_window"] = self.refresh_window
+        return prompt_dict
 
     def to_llm_prompt_dict(self) -> dict[str, Any]:
         """Serialize strictly grounded facts for Phase 3 LLM prompt generation (zero odds)."""
@@ -591,6 +663,7 @@ def build_match_feature_pack(
     form_ratings: Mapping[str, PlayerFormRating],
     goal_timings: Sequence[GoalEventTiming],
     as_of_date: str | None = None,
+    now_utc: datetime | None = None,
 ) -> MatchFeaturePack:
     """Assemble the complete, leak-free ``MatchFeaturePack`` for a single match."""
     m_row = store.conn.execute(
@@ -775,7 +848,8 @@ def build_match_feature_pack(
     if home_sum.played == 0 or away_sum.played == 0:
         gaps.append("historical_form")
 
-    # Assemble deterministic inputs_hash over all pre-match facts (excluding volatile timestamps)
+    # Assemble deterministic inputs_hash over stable pre-match facts (excluding volatile fields)
+    refresh_window = compute_refresh_window(str(m_row["kickoff_utc"]), now_utc=now_utc)
     temp_pack = MatchFeaturePack(
         match_id=match_id,
         competition_id=comp_id,
@@ -798,8 +872,9 @@ def build_match_feature_pack(
         data_gaps=tuple(gaps),
         inputs_hash="",
         prediction_feedback=pred_feedback,
+        refresh_window=refresh_window,
     )
-    digest = compute_inputs_hash(temp_pack.to_llm_prompt_dict())
+    digest = compute_inputs_hash(temp_pack.to_cache_key_dict())
 
     return MatchFeaturePack(
         match_id=temp_pack.match_id,
@@ -823,4 +898,5 @@ def build_match_feature_pack(
         data_gaps=temp_pack.data_gaps,
         inputs_hash=digest,
         prediction_feedback=pred_feedback,
+        refresh_window=refresh_window,
     )

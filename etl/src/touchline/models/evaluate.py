@@ -359,7 +359,9 @@ def build_exported_predictions_map(
     if not rows:
         return {}, None, None
 
-    latest_model: str | None = None
+    latest_llm_model: str | None = None
+    latest_any_model: str | None = None
+    latest_baseline_name: str | None = None
     latest_prompt: str | None = None
     by_match_lang: dict[str, dict[SupportedLang, dict[str, Any]]] = defaultdict(dict)
 
@@ -371,10 +373,27 @@ def build_exported_predictions_map(
         lang: SupportedLang = lang_raw
         if lang not in by_match_lang[mid]:
             by_match_lang[mid][lang] = dict(r)
-        if latest_model is None:
-            latest_model = str(r["model"])
+        row_model = str(r["model"])
+        if latest_any_model is None:
+            latest_any_model = row_model
+        if latest_llm_model is None and not row_model.startswith("deterministic_fallback"):
+            latest_llm_model = row_model
+        if latest_baseline_name is None:
+            try:
+                env_tmp = json.loads(str(r["payload_json"]))
+                bn = (env_tmp.get("baseline_snapshot") or {}).get("model_name")
+                if isinstance(bn, str) and bn.strip():
+                    latest_baseline_name = bn.strip()
+            except json.JSONDecodeError:
+                pass
         if latest_prompt is None:
             latest_prompt = str(r["prompt_version"])
+
+    active_narrative_model = latest_llm_model or latest_any_model
+    baseline_tag = latest_baseline_name or "touchline_hybrid_dc"
+    latest_model: str | None = (
+        f"{baseline_tag}+{active_narrative_model}" if active_narrative_model else None
+    )
 
     exported: dict[str, dict[str, Any]] = {}
     for mid, lang_rows in by_match_lang.items():
