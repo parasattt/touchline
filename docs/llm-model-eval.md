@@ -147,7 +147,15 @@
     - **Freiburg vs RB Leipzig (`kk`, 55,183 ms):** Фрайбург бұл маусымда өз алаңында өте жинақы ойнап, орташа есеппен 2.4 ұпай еншілеп келеді. Ал РБ Лейпциг соңғы кездесулерде орташа 3.4 гол және 3.11 xG көрсеткішімен шабуылда аса қауіпті. Қос команданың қазіргі бабы тең дәрежеде болғандықтан, тартысты ойын 1:1 есебімен аяқталуы ықтимал.
     - **Freiburg vs RB Leipzig (`ru`, 52,905 ms):** Фрайбург демонстрирует отличную домашнюю форму, набирая в среднем 2.4 очка за игру на Европа-Парк Штадион. В то же время РБ Лейпциг забивает в среднем 3.4 гола за матч в последних пяти турах и превосходит хозяев по Elo-рейтингу. Напряженный поединок претендентов на топ-4 должен завершиться боевой ничьей 1:1.
 
-## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `[A23]`)
+## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68`)
+
+### `[A22]` (#68) Coach Tenure, Managerial-Change Flag, & Coach Sync Hygiene (`2026-11-30`)
+
+- **Token & cost delta (exact `gemini-3.5-flash-lite:countTokens`, `en`):**
+  - Anchor (`eng-premier-league:2026-27:everton:vs:liverpool`): `3,937` input tokens vs `3,833` on `#69` (**`+104` tokens** = `+$0.010 / 1,000` predictions on Flash-Lite; matches `#68` budget estimate exactly).
+  - 30-match upcoming mean (`as_of=2026-11-29`, `en`): `3,942.5` input tokens (min `3,712`, max `4,254`; **`+102.9`** tokens vs `#69`).
+- **Live `eval_harness` verification (`as_of=2026-11-29`, 30 matches × `en`/`kk`/`ru` = 90 predictions, `gemini-3.1-flash-lite`):**
+  - **89/90 (`98.9%`) first-try valid** (`89/89 = 100.0%` of API responses; `0` retries, **`0 / 0` domain violations**, `1` transient upstream HTTP 503 fallback), latency **p50 `2,393 ms` / p95 `21,885 ms`**, mean tokens **`3,953 in / 466 out`**, est. **`$0.582 / 1,000`** predictions.
 
 ### `[A23]` (#69) Previous-Season Fallback, MW1 Empty-Scorer Guard, & 5-Year H2H Window (`2026-11-30`)
 
