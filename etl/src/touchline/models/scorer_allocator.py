@@ -44,6 +44,15 @@ MINUTE_BUCKETS: tuple[tuple[int, int], ...] = (
     (61, 75),
     (76, 95),
 )
+MINUTE_BUCKET_LABELS: tuple[str, str, str, str, str, str] = (
+    "1-15",
+    "16-30",
+    "31-45",
+    "46-60",
+    "61-75",
+    "76-95",
+)
+MIN_GOALS_FOR_TIMING_FLAG = 8
 
 # Empirical 2026/27 Top-5 league goal-timing prior across 1,724 observed league goals
 DEFAULT_LEAGUE_MINUTE_BUCKETS: tuple[float, float, float, float, float, float] = (
@@ -74,10 +83,34 @@ class GoalEventTiming:
     conceding_club_id: str
     minute: int
     minute_added: int = 0
+    match_id: str | None = None
+    season_id: str | None = None
 
     @property
     def effective_minute(self) -> int:
         return max(1, min(95, self.minute + max(0, self.minute_added)))
+
+
+@dataclass(frozen=True)
+class ClubGoalTimingProfile:
+    """Compact 15-minute scored/conceded bucket arrays (last 10 + season) and gated flags."""
+
+    season_scored: tuple[int, int, int, int, int, int]
+    season_conceded: tuple[int, int, int, int, int, int]
+    last_10_scored: tuple[int, int, int, int, int, int]
+    last_10_conceded: tuple[int, int, int, int, int, int]
+    flags: tuple[str, ...]
+
+    def to_prompt_dict(self) -> dict[str, Any]:
+        """Compact JSON representation (~120 tokens/club) for LLM prompt grounding."""
+        return {
+            "buckets": list(MINUTE_BUCKET_LABELS),
+            "last_10_scored": list(self.last_10_scored),
+            "last_10_conceded": list(self.last_10_conceded),
+            "season_scored": list(self.season_scored),
+            "season_conceded": list(self.season_conceded),
+            "flags": list(self.flags),
+        }
 
 
 @dataclass(frozen=True)
@@ -274,6 +307,127 @@ def compute_minute_bucket_profile(
         (opp_against_counts[i] + p0_tm * league_probs[i]) / (n_ag + p0_tm) for i in range(6)
     ]
     return _normalize_6([0.5 * for_probs[i] + 0.5 * ag_probs[i] for i in range(6)])
+
+
+def compute_club_goal_timing_profile(
+    goal_events: Sequence[GoalEventTiming],
+    *,
+    club_id: str,
+    as_of_date: str | None = None,
+    season_id: str | None = None,
+    competition_id: str | None = None,
+    recent_match_ids: Sequence[str] | None = None,
+    min_goals_for_flag: int = MIN_GOALS_FOR_TIMING_FLAG,
+) -> ClubGoalTimingProfile:
+    """Compute leak-free 15-minute scored/conceded buckets (last 10 + season) and gated flags.
+
+    Strictly ignores events on/after ``as_of_date`` and scopes to ``season_id`` /
+    ``competition_id`` when provided so prior-season events loaded for player history
+    never bleed into current-season counts or MW1–MW4 flags. Emits timing flags ONLY when
+    a club has at least ``min_goals_for_flag`` (>= 8 by default) observed goals and exceeds
+    meaningful lift thresholds over the Top-5 league empirical baseline so small early-season
+    samples (MW1–MW4) always emit ``flags=()``.
+    """
+    club_events = [
+        ev
+        for ev in goal_events
+        if (as_of_date is None or ev.match_date < as_of_date)
+        and (season_id is None or ev.season_id is None or ev.season_id == season_id)
+        and (competition_id is None or ev.competition_id == competition_id)
+        and (ev.scoring_club_id == club_id or ev.conceding_club_id == club_id)
+    ]
+
+    season_for = [0, 0, 0, 0, 0, 0]
+    season_ag = [0, 0, 0, 0, 0, 0]
+    last10_for = [0, 0, 0, 0, 0, 0]
+    last10_ag = [0, 0, 0, 0, 0, 0]
+
+    recent_id_set: set[str] | None = (
+        set(recent_match_ids[:10]) if recent_match_ids is not None else None
+    )
+    fallback_recent_keys: set[tuple[str, str | None]] = set()
+    if recent_id_set is None:
+        ordered_keys = sorted(
+            {(ev.match_date, ev.match_id) for ev in club_events},
+            key=lambda k: (k[0], k[1] or ""),
+            reverse=True,
+        )
+        fallback_recent_keys = set(ordered_keys[:10])
+
+    for ev in club_events:
+        b_idx = _bucket_index(ev.effective_minute)
+        in_last10 = (
+            (ev.match_id is not None and ev.match_id in recent_id_set)
+            if recent_id_set is not None
+            else ((ev.match_date, ev.match_id) in fallback_recent_keys)
+        )
+        if ev.scoring_club_id == club_id:
+            season_for[b_idx] += 1
+            if in_last10:
+                last10_for[b_idx] += 1
+        if ev.conceding_club_id == club_id:
+            season_ag[b_idx] += 1
+            if in_last10:
+                last10_ag[b_idx] += 1
+
+    flags: list[str] = []
+    n_for = sum(season_for)
+    if n_for >= min_goals_for_flag:
+        if season_for[0] >= 3 and (season_for[0] / n_for) >= 1.5 * DEFAULT_LEAGUE_MINUTE_BUCKETS[0]:
+            flags.append("fast_starter_1_15")
+        if season_for[5] >= 4 and (season_for[5] / n_for) >= 1.5 * DEFAULT_LEAGUE_MINUTE_BUCKETS[5]:
+            flags.append("late_scorer_76_95")
+        second_half_for = sum(season_for[3:]) / n_for
+        first_half_for = sum(season_for[:3]) / n_for
+        if second_half_for >= 0.72:
+            flags.append("second_half_heavy")
+        elif first_half_for >= 1.5 * sum(DEFAULT_LEAGUE_MINUTE_BUCKETS[:3]):
+            flags.append("first_half_heavy")
+
+    n_ag = sum(season_ag)
+    if n_ag >= min_goals_for_flag:
+        if season_ag[0] >= 3 and (season_ag[0] / n_ag) >= 1.5 * DEFAULT_LEAGUE_MINUTE_BUCKETS[0]:
+            flags.append("early_conceder_1_15")
+        if season_ag[5] >= 4 and (season_ag[5] / n_ag) >= 1.5 * DEFAULT_LEAGUE_MINUTE_BUCKETS[5]:
+            flags.append("late_conceder_76_95")
+        if (sum(season_ag[3:]) / n_ag) >= 0.72:
+            flags.append("second_half_vulnerable")
+
+    return ClubGoalTimingProfile(
+        season_scored=(
+            season_for[0],
+            season_for[1],
+            season_for[2],
+            season_for[3],
+            season_for[4],
+            season_for[5],
+        ),
+        season_conceded=(
+            season_ag[0],
+            season_ag[1],
+            season_ag[2],
+            season_ag[3],
+            season_ag[4],
+            season_ag[5],
+        ),
+        last_10_scored=(
+            last10_for[0],
+            last10_for[1],
+            last10_for[2],
+            last10_for[3],
+            last10_for[4],
+            last10_for[5],
+        ),
+        last_10_conceded=(
+            last10_ag[0],
+            last10_ag[1],
+            last10_ag[2],
+            last10_ag[3],
+            last10_ag[4],
+            last10_ag[5],
+        ),
+        flags=tuple(flags),
+    )
 
 
 def build_scorer_candidates(
@@ -714,7 +868,8 @@ def load_goal_timings_from_store(
 ) -> list[GoalEventTiming]:
     """Load observed goal timings from ``match_events`` strictly before ``as_of_date``."""
     sql = """
-        SELECT m.competition_id, m.match_date, m.home_club_id, m.away_club_id,
+        SELECT m.match_id, m.competition_id, m.season_id, m.match_date,
+               m.home_club_id, m.away_club_id,
                e.club_id, e.event_type, e.minute, e.minute_added
         FROM match_events e
         JOIN matches m ON m.match_id = e.match_id
@@ -753,6 +908,8 @@ def load_goal_timings_from_store(
                 conceding_club_id=conceding,
                 minute=int(r["minute"]),
                 minute_added=int(r["minute_added"]),
+                match_id=str(r["match_id"]),
+                season_id=str(r["season_id"]),
             )
         )
     return out

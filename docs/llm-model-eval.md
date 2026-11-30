@@ -147,7 +147,16 @@
     - **Freiburg vs RB Leipzig (`kk`, 55,183 ms):** Фрайбург бұл маусымда өз алаңында өте жинақы ойнап, орташа есеппен 2.4 ұпай еншілеп келеді. Ал РБ Лейпциг соңғы кездесулерде орташа 3.4 гол және 3.11 xG көрсеткішімен шабуылда аса қауіпті. Қос команданың қазіргі бабы тең дәрежеде болғандықтан, тартысты ойын 1:1 есебімен аяқталуы ықтимал.
     - **Freiburg vs RB Leipzig (`ru`, 52,905 ms):** Фрайбург демонстрирует отличную домашнюю форму, набирая в среднем 2.4 очка за игру на Европа-Парк Штадион. В то же время РБ Лейпциг забивает в среднем 3.4 гола за матч в последних пяти турах и превосходит хозяев по Elo-рейтингу. Напряженный поединок претендентов на топ-4 должен завершиться боевой ничьей 1:1.
 
-## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68`)
+## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68` / `#66`)
+
+### `[A20]` (#66) Club 15-Minute Goal-Timing Profile (Last 10 + Season) & Gated Flags (`2026-11-30`)
+
+- **Token & cost delta (exact `gemini-3.5-flash-lite:countTokens`, `en`):**
+  - Anchor (`eng-premier-league:2026-27:everton:vs:liverpool`): `4,190` input tokens vs `3,937` on `#68` (**`+253` tokens** = `+$0.025 / 1,000` predictions on Flash-Lite; leaner than the `+272`-token estimate in `#66`). Everton emits `['second_half_heavy']` (`10/12` goals in 2nd half); Liverpool emits `['fast_starter_1_15']` (`4/18` goals in `1–15'`).
+  - 30-match upcoming mean (`as_of=2026-11-29`, `en`): `4,197.4` input tokens (min `3,981`, max `4,514`; **`+254.9`** tokens vs `#68`). Across 60 club slots, `38/60` clubs emitted `54` sample-gated flags (`n >= 8` goals, `>= 1.5×` league prior / `>= 72%` half share) and `22/60` emitted `[]`.
+- **Live `eval_harness` verification (`as_of=2026-11-29`, 30 matches × `en`/`kk`/`ru` = 90 predictions, `gemini-3.1-flash-lite`):**
+  - **88/90 (`97.8%`) first-try valid** (`30/30` `en`, `30/30` `kk`, `28/30` `ru`), `2` retries (both cleanly repaired on 1st retry), **`2 / 0` domain violations**, **`0` fallbacks (`0.0%`)**, **`PASS`** on strict selection rule (`>= 95%` first-try, `0` final violations, `0` fallbacks).
+  - Latency **p50 `2,385 ms` / p95 `28,552 ms`**, mean tokens **`4,314 in / 477 out`**, est. **`$0.622 / 1,000`** predictions. Narratives directly ground on timing flags (e.g., Auxerre's `second_half_vulnerable` cited in both `en` and `ru` while preserving honest `"illustrative scenario"` framing).
 
 ### `[A22]` (#68) Coach Tenure, Managerial-Change Flag, & Coach Sync Hygiene (`2026-11-30`)
 
