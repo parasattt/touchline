@@ -307,6 +307,7 @@ class Settings:
     llm_api_key: str | None = None
     llm_base_url: str | None = None
     llm_max_calls_per_run: int | None = None
+    llm_single_call_trilingual: bool = True
 
     def __repr__(self) -> str:
         return (
@@ -316,6 +317,7 @@ class Settings:
             f"llm_provider={self.llm_provider!r}, llm_model={self.llm_model!r}, "
             f"llm_api_key={'<SET>' if self.llm_api_key else '<UNSET>'}, "
             f"llm_max_calls_per_run={self.llm_max_calls_per_run!r}, "
+            f"llm_single_call_trilingual={self.llm_single_call_trilingual}, "
             f"enable_fotmob={self.enable_fotmob}, enable_understat={self.enable_understat})"
         )
 
@@ -350,4 +352,5 @@ class Settings:
             llm_api_key=llm_key,
             llm_base_url=llm_base_url,
             llm_max_calls_per_run=llm_max_calls,
+            llm_single_call_trilingual=_env_bool("LLM_SINGLE_CALL_TRILINGUAL", default=True),
         )

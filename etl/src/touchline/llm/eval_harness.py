@@ -40,12 +40,20 @@ from touchline.llm.client import (
 from touchline.llm.fallback import build_deterministic_fallback
 from touchline.llm.schemas import (
     SUPPORTED_LANGS,
+    LlmNarrativeOutput,
     LlmValidationError,
     SupportedLang,
     build_narrative_json_schema,
+    build_trilingual_narrative_json_schema,
+    evaluate_trilingual_llm_output,
     validate_llm_output_against_feature_pack,
 )
-from touchline.llm.service import _build_repair_feedback, build_prompts
+from touchline.llm.service import (
+    _build_repair_feedback,
+    _build_trilingual_repair_feedback,
+    build_prompts,
+    build_trilingual_prompts,
+)
 from touchline.models.backtest import (
     TUNED_ELO_CONFIG,
     TUNED_HYBRID_CONFIG,
@@ -124,6 +132,19 @@ class ModelEvalSummary:
     pricing_note: str
     samples: tuple[SampleOutcome, ...]
     availability_note: str | None = None
+    mode: str = "per_lang"
+    api_calls_made: int = 0
+
+    @property
+    def per_lang_first_try_breakdown(self) -> dict[SupportedLang, tuple[int, int]]:
+        """Return ``{lang: (first_try_valid_count, total_count)}`` across evaluated locales."""
+        out: dict[SupportedLang, tuple[int, int]] = {}
+        for lang in SUPPORTED_LANGS:
+            lang_samples = [s for s in self.samples if s.lang == lang]
+            if lang_samples:
+                ok = sum(1 for s in lang_samples if s.first_try_valid)
+                out[lang] = (ok, len(lang_samples))
+        return out
 
     @property
     def passes_selection_rule(self) -> bool:
@@ -133,6 +154,16 @@ class ModelEvalSummary:
             and self.first_try_valid_rate >= 0.95
             and self.domain_violations_after_retry == 0
             and self.final_fallback_count == 0
+        )
+
+    @property
+    def passes_per_lang_trilingual_gate(self) -> bool:
+        """Strict #72 adoption gate: EVERY locale >=95% 1st-try, 0 final violations, 0 fallbacks."""
+        breakdown = self.per_lang_first_try_breakdown
+        return (
+            self.passes_selection_rule
+            and bool(breakdown)
+            and all((ok / tot) >= 0.95 for ok, tot in breakdown.values() if tot > 0)
         )
 
 
@@ -517,6 +548,295 @@ def evaluate_model_on_packs(
         pricing_note=pricing_note,
         samples=tuple(outcomes),
         availability_note=abort_reason,
+        mode="per_lang",
+        api_calls_made=sum(
+            (0 if o.transport_error and o.input_tokens == 0 and o.output_tokens == 0 else 1)
+            + (1 if o.retried else 0)
+            for o in outcomes
+        ),
+    )
+
+
+def _split_tokens_across_locales(total: int, count: int) -> list[int]:
+    if count <= 0:
+        return []
+    base, rem = divmod(max(0, total), count)
+    return [base + (1 if idx < rem else 0) for idx in range(count)]
+
+
+def evaluate_model_trilingual_on_packs(
+    client: LlmClient,
+    packs: Sequence[MatchFeaturePack],
+    *,
+    tier: str,
+    langs: Sequence[SupportedLang] = SUPPORTED_LANGS,
+    inter_call_delay_s: float = 0.0,
+    max_consecutive_transport_errors: int = 3,
+) -> ModelEvalSummary:
+    """Run single-call trilingual evaluation (1 API call/match for en+kk+ru) with 1 retry."""
+    schema = build_trilingual_narrative_json_schema()
+    outcomes: list[SampleOutcome] = []
+    latencies: list[float] = []
+    consecutive_transport_errs = 0
+    abort_reason: str | None = None
+    api_calls_made = 0
+
+    def _call_once(
+        sys_prompt: str,
+        usr_prompt: str,
+        repairs: list[tuple[str, str]] | None = None,
+    ) -> tuple[str, LlmUsage]:
+        nonlocal api_calls_made
+        api_calls_made += 1
+        t0 = time.perf_counter()
+        if getattr(client, "supports_response_schema", False):
+            gen_fn: Any = client.generate_json
+            raw = str(
+                gen_fn(
+                    system_prompt=sys_prompt,
+                    user_prompt=usr_prompt,
+                    repair_turns=repairs,
+                    response_schema=schema,
+                )
+            )
+        else:
+            raw = client.generate_json(
+                system_prompt=sys_prompt,
+                user_prompt=usr_prompt,
+                repair_turns=repairs,
+            )
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        usage_attr = getattr(client, "last_usage", None)
+        if isinstance(usage_attr, LlmUsage):
+            usage = LlmUsage(
+                input_tokens=usage_attr.input_tokens,
+                output_tokens=usage_attr.output_tokens,
+                thinking_tokens=usage_attr.thinking_tokens,
+                total_tokens=usage_attr.total_tokens,
+                latency_ms=usage_attr.latency_ms if usage_attr.latency_ms > 0 else elapsed_ms,
+            )
+        else:
+            usage = LlmUsage(latency_ms=elapsed_ms)
+        return raw, usage
+
+    for match_idx, pack in enumerate(packs, start=1):
+        match_label = f"{pack.home.short_name} vs {pack.away.short_name}"
+        if abort_reason is not None:
+            for lang in langs:
+                outcomes.append(
+                    SampleOutcome(
+                        match_id=pack.match_id,
+                        match_label=match_label,
+                        competition_code=pack.competition_code,
+                        lang=lang,
+                        first_try_valid=False,
+                        retried=False,
+                        domain_violation_first_try=False,
+                        domain_violation_after_retry=False,
+                        transport_error=True,
+                        used_fallback=True,
+                        latency_ms=0.0,
+                        input_tokens=0,
+                        output_tokens=0,
+                        why_text=build_deterministic_fallback(pack, lang).why,
+                        error_note=abort_reason,
+                    )
+                )
+            continue
+
+        if inter_call_delay_s > 0 and match_idx > 1:
+            time.sleep(inter_call_delay_s)
+        sys_prompt, usr_prompt = build_trilingual_prompts(pack)
+        match_in = 0
+        match_out = 0
+        match_lat_ms = 0.0
+        retried_match = False
+        transport_err = False
+        err_note_global: str | None = None
+        first_valid_by_lang: dict[SupportedLang, bool] = {lg: False for lg in langs}
+        dv1_by_lang: dict[SupportedLang, bool] = {lg: False for lg in langs}
+        dv2_by_lang: dict[SupportedLang, bool] = {lg: False for lg in langs}
+        chosen_valid: dict[SupportedLang, LlmNarrativeOutput] = {}
+        err_by_lang: dict[SupportedLang, str | None] = {lg: None for lg in langs}
+
+        try:
+            raw_1, u1 = _call_once(sys_prompt, usr_prompt)
+            consecutive_transport_errs = 0
+            match_in += u1.input_tokens
+            match_out += u1.output_tokens
+            match_lat_ms += u1.latency_ms
+            latencies.append(u1.latency_ms)
+
+            res1 = evaluate_trilingual_llm_output(raw_1, pack)
+            for lg in langs:
+                if not res1.shared_errors and lg in res1.valid_by_lang:
+                    first_valid_by_lang[lg] = True
+                else:
+                    dv1_by_lang[lg] = True
+                    lg_errs = list(res1.shared_errors) + list(res1.per_lang_errors.get(lg, []))
+                    err_by_lang[lg] = f"first-try: {'; '.join(lg_errs)}"
+
+            if not res1.shared_errors and all(lg in res1.valid_by_lang for lg in langs):
+                chosen_valid = dict(res1.valid_by_lang)
+            else:
+                retried_match = True
+                logger.info(
+                    "  [%s][trilingual] %s first-try validation error: %s",
+                    client.model_name,
+                    pack.match_id,
+                    "; ".join(res1.all_errors),
+                )
+                repair_msg = _build_trilingual_repair_feedback(res1.all_errors)
+                raw_2, u2 = _call_once(sys_prompt, usr_prompt, repairs=[(raw_1, repair_msg)])
+                match_in += u2.input_tokens
+                match_out += u2.output_tokens
+                match_lat_ms += u2.latency_ms
+                latencies.append(u2.latency_ms)
+                res2 = evaluate_trilingual_llm_output(raw_2, pack)
+                if not res2.shared_errors and all(lg in res2.valid_by_lang for lg in langs):
+                    chosen_valid = dict(res2.valid_by_lang)
+                else:
+                    v1 = dict(res1.valid_by_lang) if not res1.shared_errors else {}
+                    v2 = dict(res2.valid_by_lang) if not res2.shared_errors else {}
+                    if v2 and v1:
+                        ref_out = next(iter(v2.values()))
+                        ref_key = (
+                            ref_out.predicted_score.model_dump(),
+                            [e.model_dump() for e in ref_out.predicted_scorers],
+                        )
+                        merged = dict(v2)
+                        for lg_k, out_v in v1.items():
+                            if (
+                                lg_k not in merged
+                                and (
+                                    out_v.predicted_score.model_dump(),
+                                    [e.model_dump() for e in out_v.predicted_scorers],
+                                )
+                                == ref_key
+                            ):
+                                merged[lg_k] = out_v
+                        chosen_valid = merged
+                    else:
+                        c1 = sum(1 for lg in langs if lg in v1)
+                        c2 = sum(1 for lg in langs if lg in v2)
+                        chosen_valid = v2 if c2 >= c1 else v1
+                    for lg in langs:
+                        if lg not in chosen_valid:
+                            dv2_by_lang[lg] = True
+                            lg_errs = list(res2.shared_errors) + list(
+                                res2.per_lang_errors.get(lg, [])
+                            )
+                            err_by_lang[lg] = f"retry-failed: {'; '.join(lg_errs)}"
+                    logger.warning(
+                        "  [%s][trilingual] %s retry validation error: %s",
+                        client.model_name,
+                        pack.match_id,
+                        "; ".join(res2.all_errors),
+                    )
+        except LlmQuotaExhaustedError as exc:
+            transport_err = True
+            err_note_global = f"quota-exhausted: {exc}"
+            abort_reason = err_note_global
+            logger.warning("Aborting remaining calls for %s: %s", client.model_name, exc)
+        except LlmTransportError as exc:
+            transport_err = True
+            consecutive_transport_errs += 1
+            err_note_global = f"transport: {exc}"
+            if consecutive_transport_errs >= max_consecutive_transport_errors:
+                abort_reason = (
+                    f"aborted after {consecutive_transport_errs} consecutive transport "
+                    f"errors ({exc})"
+                )
+                logger.warning("Aborting remaining calls for %s: %s", client.model_name, exc)
+
+        in_splits = _split_tokens_across_locales(match_in, len(langs))
+        out_splits = _split_tokens_across_locales(match_out, len(langs))
+        for idx, lg in enumerate(langs):
+            used_fb = lg not in chosen_valid
+            why_txt = (
+                chosen_valid[lg].why
+                if lg in chosen_valid
+                else build_deterministic_fallback(pack, lg).why
+            )
+            outcomes.append(
+                SampleOutcome(
+                    match_id=pack.match_id,
+                    match_label=match_label,
+                    competition_code=pack.competition_code,
+                    lang=lg,
+                    first_try_valid=first_valid_by_lang[lg],
+                    retried=retried_match and not first_valid_by_lang[lg],
+                    domain_violation_first_try=dv1_by_lang[lg],
+                    domain_violation_after_retry=dv2_by_lang[lg],
+                    transport_error=transport_err,
+                    used_fallback=used_fb,
+                    latency_ms=round(match_lat_ms, 1),
+                    input_tokens=in_splits[idx],
+                    output_tokens=out_splits[idx],
+                    why_text=why_txt,
+                    error_note=err_note_global or err_by_lang[lg],
+                )
+            )
+
+        if abort_reason is None and (match_idx % 5 == 0 or match_idx == len(packs)):
+            ok_so_far = sum(1 for o in outcomes if not o.used_fallback)
+            logger.info(
+                "  [%s][trilingual] progress %d/%d matches (%d/%d non-fallback, %d api calls)",
+                client.model_name,
+                match_idx,
+                len(packs),
+                ok_so_far,
+                len(outcomes),
+                api_calls_made,
+            )
+
+    n = len(outcomes)
+    first_valid = sum(1 for o in outcomes if o.first_try_valid)
+    retries = sum(1 for o in outcomes if o.retried)
+    dv1 = sum(1 for o in outcomes if o.domain_violation_first_try)
+    dv2 = sum(1 for o in outcomes if o.domain_violation_after_retry)
+    t_errs = sum(1 for o in outcomes if o.transport_error)
+    fbs = sum(1 for o in outcomes if o.used_fallback)
+    tot_in = sum(o.input_tokens for o in outcomes)
+    tot_out = sum(o.output_tokens for o in outcomes)
+    denom = max(1, n - t_errs)
+    mean_in = (tot_in / denom) if tot_in > 0 else 0.0
+    mean_out = (tot_out / denom) if tot_out > 0 else 0.0
+    cost_1k, pricing_note = (
+        estimate_cost_per_1000_predictions(
+            client.model_name,
+            mean_input_tokens=mean_in,
+            mean_output_tokens=mean_out,
+        )
+        if (tot_in > 0 or tot_out > 0)
+        else (None, "no successful calls")
+    )
+
+    return ModelEvalSummary(
+        provider=client.provider_name,
+        model_id=client.model_name,
+        tier=tier,
+        total_predictions=n,
+        first_try_valid_count=first_valid,
+        first_try_valid_rate=(first_valid / n) if n else 0.0,
+        retry_count=retries,
+        domain_violations_first_try=dv1,
+        domain_violations_after_retry=dv2,
+        transport_errors=t_errs,
+        final_fallback_count=fbs,
+        final_fallback_rate=(fbs / n) if n else 0.0,
+        latency_p50_ms=percentile_ms(latencies, 50.0),
+        latency_p95_ms=percentile_ms(latencies, 95.0),
+        total_input_tokens=tot_in,
+        total_output_tokens=tot_out,
+        mean_input_tokens=round(mean_in, 1),
+        mean_output_tokens=round(mean_out, 1),
+        estimated_cost_per_1000_usd=cost_1k,
+        pricing_note=pricing_note,
+        samples=tuple(outcomes),
+        availability_note=abort_reason,
+        mode="trilingual",
+        api_calls_made=api_calls_made,
     )
 
 
@@ -562,35 +882,65 @@ def render_eval_markdown(
     lines.append(f"- **Total listed `generateContent` models:** {len(listed_models)}")
     lines.append("")
 
-    lines.extend(
-        [
-            "## 2. Per-Model Benchmark Metrics",
-            "",
-            "| Model | Tier | N | First-try valid | Retries | Domain viol. (1st / final) | "
-            "Final fallback | Latency p50 / p95 (ms) | Mean tokens (in / out) | "
-            "Est. cost / 1,000 preds | Rule pass |",
-            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |",
-        ]
-    )
+    show_mode_col = any(r.mode != "per_lang" for r in results)
+    if show_mode_col:
+        lines.extend(
+            [
+                "## 2. Per-Model Benchmark Metrics",
+                "",
+                "| Model | Mode | API calls | N | First-try valid (en / kk / ru) | Retries | "
+                "Domain viol. (1st / final) | Final fallback | Latency p50 / p95 (ms) | "
+                "Mean tokens/pred (in / out) | Est. cost / 1,000 preds | Rule pass |",
+                "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: "
+                "| :---: |",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "## 2. Per-Model Benchmark Metrics",
+                "",
+                "| Model | Tier | N | First-try valid | Retries | Domain viol. (1st / final) | "
+                "Final fallback | Latency p50 / p95 (ms) | Mean tokens (in / out) | "
+                "Est. cost / 1,000 preds | Rule pass |",
+                "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |",
+            ]
+        )
     for r in results:
         cost_str = (
             f"${r.estimated_cost_per_1000_usd:.3f}"
             if r.estimated_cost_per_1000_usd is not None
             else "N/A"
         )
-        pass_mark = "PASS" if r.passes_selection_rule else "FAIL"
+        pass_ok = (
+            r.passes_per_lang_trilingual_gate if r.mode == "trilingual" else r.passes_selection_rule
+        )
+        pass_mark = "PASS" if pass_ok else "FAIL"
         first_str = (
             f"{r.first_try_valid_count}/{r.total_predictions} ({r.first_try_valid_rate * 100:.1f}%)"
         )
         dv_str = f"{r.domain_violations_first_try} / {r.domain_violations_after_retry}"
-        lines.append(
-            f"| `{r.model_id}` | {r.tier} | {r.total_predictions} | "
-            f"{first_str} | {r.retry_count} | {dv_str} | "
-            f"{r.final_fallback_count} ({r.final_fallback_rate * 100:.1f}%) | "
-            f"{r.latency_p50_ms:.0f} / {r.latency_p95_ms:.0f} | "
-            f"{r.mean_input_tokens:.0f} / {r.mean_output_tokens:.0f} | "
-            f"{cost_str} | **{pass_mark}** |"
-        )
+        if show_mode_col:
+            bd = r.per_lang_first_try_breakdown
+            bd_parts = [f"{lg}:{bd[lg][0]}/{bd[lg][1]}" for lg in ("en", "kk", "ru") if lg in bd]
+            bd_str = f" ({', '.join(bd_parts)})" if bd_parts else ""
+            lines.append(
+                f"| `{r.model_id}` | {r.mode} | {r.api_calls_made} | {r.total_predictions} | "
+                f"{first_str}{bd_str} | {r.retry_count} | {dv_str} | "
+                f"{r.final_fallback_count} ({r.final_fallback_rate * 100:.1f}%) | "
+                f"{r.latency_p50_ms:.0f} / {r.latency_p95_ms:.0f} | "
+                f"{r.mean_input_tokens:.0f} / {r.mean_output_tokens:.0f} | "
+                f"{cost_str} | **{pass_mark}** |"
+            )
+        else:
+            lines.append(
+                f"| `{r.model_id}` | {r.tier} | {r.total_predictions} | "
+                f"{first_str} | {r.retry_count} | {dv_str} | "
+                f"{r.final_fallback_count} ({r.final_fallback_rate * 100:.1f}%) | "
+                f"{r.latency_p50_ms:.0f} / {r.latency_p95_ms:.0f} | "
+                f"{r.mean_input_tokens:.0f} / {r.mean_output_tokens:.0f} | "
+                f"{cost_str} | **{pass_mark}** |"
+            )
     lines.append("")
 
     avail_notes = [r for r in results if r.availability_note]
@@ -643,10 +993,10 @@ def render_eval_markdown(
                 sample_match_ids.append((s.match_id, s.competition_code, s.match_label))
                 seen_mids.add(s.match_id)
 
-        lookup: dict[tuple[str, str, str], SampleOutcome] = {}
+        lookup: dict[tuple[str, str, str, str], SampleOutcome] = {}
         for r in results:
             for s in r.samples:
-                lookup[(r.model_id, s.match_id, s.lang)] = s
+                lookup[(r.model_id, r.mode, s.match_id, s.lang)] = s
 
         ordered_langs = [lg for lg in ("kk", "ru", "en") if lg in langs]
         for mid, comp_code, label in sample_match_ids:
@@ -656,7 +1006,7 @@ def render_eval_markdown(
                 lines.append(f"**Locale `{lg}`**")
                 lines.append("")
                 for r in results:
-                    item = lookup.get((r.model_id, mid, lg))
+                    item = lookup.get((r.model_id, r.mode, mid, lg))
                     if item is None:
                         continue
                     badge = (
@@ -664,8 +1014,10 @@ def render_eval_markdown(
                         if item.used_fallback
                         else ("retry-ok" if item.retried else "1st-try")
                     )
+                    mode_tag = f" [{r.mode}]" if show_mode_col else ""
                     lines.append(
-                        f"- **`{r.model_id}`** ({badge}, {item.latency_ms:.0f} ms): {item.why_text}"
+                        f"- **`{r.model_id}`{mode_tag}** ({badge}, {item.latency_ms:.0f} ms): "
+                        f"{item.why_text}"
                     )
                 lines.append("")
 
@@ -757,6 +1109,15 @@ def main(argv: list[str] | None = None) -> None:
         help="Optional inter-call delay in seconds to stay within low RPM free-tier quotas",
     )
     parser.add_argument(
+        "--mode",
+        choices=("per-lang", "trilingual", "compare"),
+        default="per-lang",
+        help=(
+            "Evaluation call mode: per-lang (3 calls/match), trilingual (1 call/match), "
+            "or compare (side-by-side trilingual vs per-lang)"
+        ),
+    )
+    parser.add_argument(
         "--output",
         default=str(DOCS_DIR / "llm-model-eval.md"),
         help="Path to write Markdown evaluation report (default: docs/llm-model-eval.md)",
@@ -833,39 +1194,58 @@ def main(argv: list[str] | None = None) -> None:
         dict(sorted(league_counts.items())),
     )
 
+    modes_to_run: list[str] = ["trilingual", "per-lang"] if args.mode == "compare" else [args.mode]
     results: list[ModelEvalSummary] = []
     for tier, model_id in candidate_pairs:
-        logger.info(
-            "Evaluating %s (%s) on %d matches x %d langs...",
-            model_id,
-            tier,
-            len(packs),
-            len(parsed_langs),
-        )
-        client = create_llm_client(settings, model_override=model_id, temperature=0.1)
-        assert client is not None
-        try:
-            summary = evaluate_model_on_packs(
-                client,
-                packs,
-                tier=tier,
-                langs=parsed_langs,
-                inter_call_delay_s=args.delay_s,
-            )
-            results.append(summary)
+        for run_mode in modes_to_run:
             logger.info(
-                "Finished %s: first_try=%.1f%% retries=%d dv_final=%d "
-                "fallbacks=%d p50=%.0fms p95=%.0fms",
+                "Evaluating %s (%s, mode=%s) on %d matches x %d langs...",
                 model_id,
-                summary.first_try_valid_rate * 100.0,
-                summary.retry_count,
-                summary.domain_violations_after_retry,
-                summary.final_fallback_count,
-                summary.latency_p50_ms,
-                summary.latency_p95_ms,
+                tier,
+                run_mode,
+                len(packs),
+                len(parsed_langs),
             )
-        finally:
-            client.close()
+            client = create_llm_client(settings, model_override=model_id, temperature=0.1)
+            assert client is not None
+            try:
+                if run_mode == "trilingual":
+                    summary = evaluate_model_trilingual_on_packs(
+                        client,
+                        packs,
+                        tier=tier,
+                        langs=parsed_langs,
+                        inter_call_delay_s=args.delay_s,
+                    )
+                else:
+                    summary = evaluate_model_on_packs(
+                        client,
+                        packs,
+                        tier=tier,
+                        langs=parsed_langs,
+                        inter_call_delay_s=args.delay_s,
+                    )
+                results.append(summary)
+                bd = summary.per_lang_first_try_breakdown
+                bd_str = " ".join(
+                    f"{lg}={bd[lg][0]}/{bd[lg][1]}" for lg in ("en", "kk", "ru") if lg in bd
+                )
+                logger.info(
+                    "Finished %s [%s]: first_try=%.1f%% (%s) calls=%d retries=%d dv_final=%d "
+                    "fallbacks=%d p50=%.0fms p95=%.0fms",
+                    model_id,
+                    summary.mode,
+                    summary.first_try_valid_rate * 100.0,
+                    bd_str,
+                    summary.api_calls_made,
+                    summary.retry_count,
+                    summary.domain_violations_after_retry,
+                    summary.final_fallback_count,
+                    summary.latency_p50_ms,
+                    summary.latency_p95_ms,
+                )
+            finally:
+                client.close()
 
     winner = select_winning_model(results)
     now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")

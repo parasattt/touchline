@@ -198,6 +198,7 @@ def run_prediction_and_evaluation_pipeline(
     llm_client: LlmClient | None = None,
     step_summary_path: Path | None = None,
     annotation_stream: TextIO | None = None,
+    single_call_trilingual: bool | None = None,
 ) -> dict[str, int]:
     """Evaluate finished predictions, generate cached upcoming predictions, and export JSON.
 
@@ -206,6 +207,11 @@ def run_prediction_and_evaluation_pipeline(
     always prioritizes the next matchday/matchweek across all 5 leagues.
     """
     eff_max_calls = max_llm_calls if max_llm_calls is not None else settings.llm_max_calls_per_run
+    eff_single_call = (
+        single_call_trilingual
+        if single_call_trilingual is not None
+        else settings.llm_single_call_trilingual
+    )
     if eff_max_calls is not None and eff_max_calls < 0:
         raise ValueError(f"max_llm_calls must be >= 0 (got {eff_max_calls})")
     if llm_horizon_days is not None and llm_horizon_days < 0:
@@ -334,22 +340,23 @@ def run_prediction_and_evaluation_pipeline(
             within_llm_horizon = fixture.match_date <= llm_horizon_end
             has_live_client = client is not None and client.is_configured
             deferred_by_budget_or_horizon = False
+            calls_needed = 1 if (eff_single_call and uncached_langs >= 2) else uncached_langs
 
             if not has_live_client or quota_exhausted or not within_llm_horizon:
                 match_client: LlmClient | None = None
                 if has_live_client and not quota_exhausted and not within_llm_horizon:
                     deferred_by_budget_or_horizon = True
             elif (
-                uncached_langs > 0
+                calls_needed > 0
                 and remaining_budget is not None
-                and remaining_budget < uncached_langs
+                and remaining_budget < calls_needed
             ):
                 if not budget_exhausted:
                     logger.info(
                         "LLM call budget reached (remaining=%d < needed=%d for %s); "
                         "remaining distant fixtures will use cached LLM or deterministic fallback.",
                         remaining_budget,
-                        uncached_langs,
+                        calls_needed,
                         fixture.match_id,
                     )
                 budget_exhausted = True
@@ -367,6 +374,7 @@ def run_prediction_and_evaluation_pipeline(
                 max_llm_calls=remaining_budget if match_client is not None else 0,
                 preserve_cached_llm_on_skip=True,
                 retry_cached_fallback=True,
+                single_call_trilingual=eff_single_call,
             )
             generated_matches += 1
             for gp in trilingual.by_lang.values():
@@ -473,6 +481,18 @@ def main(argv: list[str] | None = None) -> None:
         default=None,
         help="Optional reference UTC timestamp (ISO-8601) for T-24h / T-1h cache windowing",
     )
+    parser.add_argument(
+        "--single-call-trilingual",
+        action="store_true",
+        default=None,
+        help="Generate en/kk/ru in 1 LLM call/match (env LLM_SINGLE_CALL_TRILINGUAL)",
+    )
+    parser.add_argument(
+        "--per-lang-calls",
+        action="store_false",
+        dest="single_call_trilingual",
+        help="Force 3 separate per-language LLM calls per match",
+    )
     args = parser.parse_args(argv)
 
     parsed_langs: list[SupportedLang] = []
@@ -503,6 +523,7 @@ def main(argv: list[str] | None = None) -> None:
             export_json=not args.skip_export,
             force_refresh=args.force_refresh,
             now_utc=now_dt,
+            single_call_trilingual=args.single_call_trilingual,
         )
         print("Prediction & evaluation completed:", summary)
     finally:
