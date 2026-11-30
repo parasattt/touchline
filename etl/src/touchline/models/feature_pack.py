@@ -43,9 +43,11 @@ from touchline.models.probable_xi import (
     load_club_history_and_absences_from_store,
 )
 from touchline.models.scorer_allocator import (
+    ATTACKER_LINE_COLS,
     ClubGoalTimingProfile,
     GoalEventTiming,
     MatchScenario,
+    ScorerCandidate,
     allocate_match_scenario,
     compute_club_goal_timing_profile,
 )
@@ -331,35 +333,57 @@ class MatchFeaturePack:
                 "away": self.away_lineup.to_contract_dict() if self.away_lineup else None,
             },
             "predicted_scorers": [e.to_contract_dict() for e in self.scenario.events],
+            "attacker_l5_cols": list(ATTACKER_LINE_COLS),
             "top_scorer_candidates": {
-                "home": [
-                    {
-                        "player_id": c.player_id,
-                        "player_name": c.player_name,
-                        "position": c.position,
-                        "is_starter": c.is_starter,
-                        "anytime_goal_prob": c.anytime_goal_prob,
-                        "form_rating": c.form_rating,
-                    }
-                    for c in self.scenario.home_candidates[:6]
-                ],
-                "away": [
-                    {
-                        "player_id": c.player_id,
-                        "player_name": c.player_name,
-                        "position": c.position,
-                        "is_starter": c.is_starter,
-                        "anytime_goal_prob": c.anytime_goal_prob,
-                        "form_rating": c.form_rating,
-                    }
-                    for c in self.scenario.away_candidates[:6]
-                ],
+                "home": _serialize_top_scorer_candidates(
+                    self.scenario.home_candidates, self.home_lineup
+                ),
+                "away": _serialize_top_scorer_candidates(
+                    self.scenario.away_candidates, self.away_lineup
+                ),
             },
             "recent_prediction_feedback": (
                 asdict(self.prediction_feedback) if self.prediction_feedback else None
             ),
             "data_gaps": list(self.data_gaps),
         }
+
+
+def _serialize_top_scorer_candidates(
+    candidates: Sequence[ScorerCandidate],
+    lineup: ProbableLineup | None,
+    *,
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    """Serialize top-5 attacking candidates with compact last-5 lines & starter deduplication.
+
+    Omits redundant ``position`` and ``form_rating`` on starters already present in ``lineups``
+    to minimize net prompt token growth while keeping ``player_id`` and ``player_name`` explicit.
+    """
+    lineup_ids = {p.player_id for p in lineup.players} if lineup is not None else set()
+    rows: list[dict[str, Any]] = []
+    for c in candidates[:limit]:
+        entry: dict[str, Any] = {
+            "player_id": c.player_id,
+            "player_name": c.player_name,
+            "is_starter": c.is_starter,
+            "anytime_goal_prob": c.anytime_goal_prob,
+        }
+        if not (c.is_starter and c.player_id in lineup_ids):
+            entry["position"] = c.position
+            entry["form_rating"] = c.form_rating
+        l5_rows = [ln.to_compact_row() for ln in c.recent_lines]
+        if l5_rows:
+            entry["l5_sum"] = [
+                sum(r[0] for r in l5_rows),
+                sum(r[1] for r in l5_rows),
+                sum(r[2] for r in l5_rows),
+                sum(r[3] for r in l5_rows),
+                sum(r[4] for r in l5_rows),
+            ]
+        entry["l5"] = l5_rows
+        rows.append(entry)
+    return rows
 
 
 def compute_inputs_hash(payload: dict[str, Any]) -> str:

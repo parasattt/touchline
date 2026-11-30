@@ -147,7 +147,16 @@
     - **Freiburg vs RB Leipzig (`kk`, 55,183 ms):** Фрайбург бұл маусымда өз алаңында өте жинақы ойнап, орташа есеппен 2.4 ұпай еншілеп келеді. Ал РБ Лейпциг соңғы кездесулерде орташа 3.4 гол және 3.11 xG көрсеткішімен шабуылда аса қауіпті. Қос команданың қазіргі бабы тең дәрежеде болғандықтан, тартысты ойын 1:1 есебімен аяқталуы ықтимал.
     - **Freiburg vs RB Leipzig (`ru`, 52,905 ms):** Фрайбург демонстрирует отличную домашнюю форму, набирая в среднем 2.4 очка за игру на Европа-Парк Штадион. В то же время РБ Лейпциг забивает в среднем 3.4 гола за матч в последних пяти турах и превосходит хозяев по Elo-рейтингу. Напряженный поединок претендентов на топ-4 должен завершиться боевой ничьей 1:1.
 
-## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68` / `#66` / `#72` / `#65`)
+## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68` / `#66` / `#72` / `#65` / `#67`)
+
+### `[A21]` (#67) Compact Last-5 Attacker Lines (`l5_sum` + `l5`) & Starter Deduplication (`2026-11-30`)
+
+- **Token & cost delta (exact `gemini-3.5-flash-lite:countTokens`):**
+  - Anchor (`eng-premier-league:2026-27:everton:vs:liverpool`, `en`): `5,441` input tokens vs `4,889` on `#65` (**`+552` tokens**, `-65.6%` leaner than the `+1,604` verbose-dict estimate and below the `650–850` compact target via 5-int positional rows `[min,g,a,sh,sot]`, `attacker_l5_cols` emitted once, top-5 cap, and omitting redundant `position`/`form_rating` on starters already in `lineups`; `+1,664` cumulative vs pre-enrichment `3,777` baseline).
+  - 30-match upcoming mean (`as_of=2026-11-29`): `5,454.8` (`en`, **`+558.0`** vs `#65`) / `5,887.8` single-call trilingual (min `5,672`, max `6,196`).
+- **Live `eval_harness` verification (`as_of=2026-11-29`, 30 matches × `en`/`kk`/`ru` = 90 predictions, `gemini-3.5-flash-lite`, default single-call trilingual mode):**
+  - **`33` API calls**, **87/90 (`96.7%`) first-try valid** (`en: 30/30`, `kk: 30/30`, `ru: 27/30`), `3` retries cleanly repaired on 1st retry, **`3 / 0` domain violations**, **`0` fallbacks (`0.0%`)**, **`PASS`** on `#67` selection rule (`>= 95%` first-try valid, `0` final violations, `0` fallbacks).
+  - Latency **p50 `2,758 ms` / p95 `4,140 ms`**, mean tokens **`2,184 in / 258 out`** per prediction, est. **`$0.322 / 1,000`** predictions (`$0.966 / 1,000` matches — still **`-48.8%` cheaper** than the pre-`#72` 3-call baseline `$0.629 / 1k` preds despite all 5 prompt enrichments `#69`/`#68`/`#66`/`#65`/`#67`).
 
 ### `[A19]` (#65) Compact Last-10 `recent_matches` per Club (`2026-11-30`)
 
