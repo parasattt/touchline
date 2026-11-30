@@ -147,7 +147,17 @@
     - **Freiburg vs RB Leipzig (`kk`, 55,183 ms):** Фрайбург бұл маусымда өз алаңында өте жинақы ойнап, орташа есеппен 2.4 ұпай еншілеп келеді. Ал РБ Лейпциг соңғы кездесулерде орташа 3.4 гол және 3.11 xG көрсеткішімен шабуылда аса қауіпті. Қос команданың қазіргі бабы тең дәрежеде болғандықтан, тартысты ойын 1:1 есебімен аяқталуы ықтимал.
     - **Freiburg vs RB Leipzig (`ru`, 52,905 ms):** Фрайбург демонстрирует отличную домашнюю форму, набирая в среднем 2.4 очка за игру на Европа-Парк Штадион. В то же время РБ Лейпциг забивает в среднем 3.4 гола за матч в последних пяти турах и превосходит хозяев по Elo-рейтингу. Напряженный поединок претендентов на топ-4 должен завершиться боевой ничьей 1:1.
 
-## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68` / `#66`)
+## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68` / `#66` / `#72`)
+
+### `[A25]` (#72) Single-Call Trilingual Generation (`en`/`kk`/`ru` in 1 Call vs 3 Calls) (`2026-11-30`)
+
+- **Token & API-call delta (exact `gemini-3.5-flash-lite:countTokens`, Everton vs Liverpool anchor):**
+  - 3-call per-language input tokens (`en` + `kk` + `ru`): `12,597` tokens (`3` HTTP calls/match).
+  - 1-call trilingual input tokens: `4,440` tokens (`1` HTTP call/match) → **`-64.8%` input tokens** and **3× fewer API calls** (`396 → 132` per 18-day refresh; `144 → 48` per Top-5 matchweek).
+- **Live side-by-side & adoption-gate benchmark (`as_of=2026-11-29`, 30 matches × `en`/`kk`/`ru` = 90 predictions, `gemini-3.5-flash-lite`):**
+  - **3-call `per_lang` reference:** `95` API calls, `85/90` (`94.4%`, `en:28/30`, `kk:28/30`, `ru:29/30`) first-try valid, `5` retries, `5 / 1` domain violations, `1` fallback (`1.1%`), p50 `1,900 ms` / p95 `4,010 ms`, mean `4,459 in / 458 out` per prediction, est. **`$0.629 / 1,000` predictions** (`$1.887 / 1,000` matches).
+  - **1-call `trilingual` (adopted default after prompt checklist refinement):** **`31` API calls** (`-67.4%` vs 3-call!), **89/90 (`98.9%`) first-try valid** — **`en: 30/30 (100.0%)`, `kk: 30/30 (100.0%)`, `ru: 29/30 (96.7%)`**, `1` retry cleanly repaired, **`1 / 0` domain violations**, **`0` fallbacks (`0.0%`)**, p50 `2,580 ms` / p95 `4,617 ms`, mean `1,603 in / 232 out` per prediction (`4,809 in / 696 out` per match), est. **`$0.253 / 1,000` predictions** (`$0.759 / 1,000` matches — **`-59.8%` USD cost**).
+  - **Adoption decision:** **ADOPTED AS DEFAULT** (`LLM_SINGLE_CALL_TRILINGUAL=true`, overridable via `LLM_SINGLE_CALL_TRILINGUAL=false` or `--per-lang-calls`) — every individual locale (`en`, `kk`, `ru`) cleared the strict `>= 95%` first-try validity, `0` final violations, and `0` fallbacks gate while writing 100%-compatible per-language SQLite cache rows.
 
 ### `[A20]` (#66) Club 15-Minute Goal-Timing Profile (Last 10 + Season) & Gated Flags (`2026-11-30`)
 

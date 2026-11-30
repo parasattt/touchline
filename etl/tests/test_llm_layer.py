@@ -24,7 +24,10 @@ from touchline.llm.client import (
 from touchline.llm.fallback import build_deterministic_fallback
 from touchline.llm.schemas import (
     LlmValidationError,
+    build_trilingual_narrative_json_schema,
+    evaluate_trilingual_llm_output,
     validate_llm_output_against_feature_pack,
+    validate_trilingual_llm_output_against_feature_pack,
 )
 from touchline.llm.service import (
     generate_localized_prediction,
@@ -415,3 +418,202 @@ def test_http_provider_clients_use_headers_and_never_put_keys_in_url(tmp_path: P
     created = create_llm_client(settings_with_key)
     assert isinstance(created, GeminiLlmClient)
     created.close()
+
+
+def _make_trilingual_payload(
+    pack: MatchFeaturePack,
+    *,
+    ru_why_override: str | None = None,
+) -> dict[str, Any]:
+    fb_en = build_deterministic_fallback(pack, "en")
+    fb_kk = build_deterministic_fallback(pack, "kk")
+    fb_ru = build_deterministic_fallback(pack, "ru")
+    kfs: list[dict[str, Any]] = []
+    for idx, kf in enumerate(fb_en.key_factors):
+        kfs.append(
+            {
+                "id": kf.id,
+                "label": {
+                    "en": kf.label,
+                    "kk": fb_kk.key_factors[idx].label,
+                    "ru": fb_ru.key_factors[idx].label,
+                },
+            }
+        )
+    return {
+        "predicted_score": fb_en.predicted_score.model_dump(),
+        "probabilities": fb_en.probabilities.model_dump(),
+        "predicted_scorers": [e.model_dump() for e in fb_en.predicted_scorers],
+        "key_factors": kfs,
+        "why": {
+            "en": fb_en.why,
+            "kk": fb_kk.why,
+            "ru": ru_why_override if ru_why_override is not None else fb_ru.why,
+        },
+    }
+
+
+def test_trilingual_single_call_schema_cache_and_partial_fallback(tmp_path: Path) -> None:
+    """#72: single-call trilingual schema, 1-call generation, SQLite cache, and partial fallback."""
+    tri_schema = build_trilingual_narrative_json_schema()
+    assert "$defs" not in json.dumps(tri_schema)
+    assert tri_schema["additionalProperties"] is False
+    assert set(tri_schema["properties"]["why"]["properties"].keys()) == {"en", "kk", "ru"}
+
+    store, pack = _seed_store_and_pack(tmp_path)
+    try:
+        # 1. Partial-language validation isolates an error in ru while keeping en and kk valid
+        bad_ru = _make_trilingual_payload(
+            pack,
+            ru_why_override="Хозяева точно победят без сомнений, вероятность 40%.",
+        )
+        partial_res = evaluate_trilingual_llm_output(json.dumps(bad_ru, ensure_ascii=False), pack)
+        assert not partial_res.is_fully_valid
+        assert not partial_res.shared_errors
+        assert set(partial_res.valid_by_lang.keys()) == {"en", "kk"}
+        assert partial_res.per_lang_errors["ru"]
+        with pytest.raises(LlmValidationError, match=r"\[ru\]"):
+            validate_trilingual_llm_output_against_feature_pack(
+                json.dumps(bad_ru, ensure_ascii=False), pack
+            )
+
+        # 2. Happy path: 1 API call generates en + kk + ru, persists 3 standard SQLite cache rows,
+        #    and repeat run returns 3 cache hits with 0 LLM calls.
+        calls: list[dict[str, Any]] = []
+        valid_payload = _make_trilingual_payload(pack)
+
+        class _SingleCallClient:
+            supports_response_schema = True
+
+            @property
+            def provider_name(self) -> str:
+                return "gemini"
+
+            @property
+            def model_name(self) -> str:
+                return "gemini-3.5-flash-lite"
+
+            @property
+            def is_configured(self) -> bool:
+                return True
+
+            def generate_json(
+                self,
+                *,
+                system_prompt: str,
+                user_prompt: str,
+                repair_turns: list[tuple[str, str]] | None = None,
+                response_schema: dict[str, Any] | None = None,
+            ) -> str:
+                calls.append({"repairs": repair_turns, "has_schema": response_schema is not None})
+                return json.dumps(valid_payload, ensure_ascii=False)
+
+            def close(self) -> None:
+                pass
+
+        client = _SingleCallClient()
+        res1 = generate_trilingual_prediction(
+            store,
+            pack,
+            client=client,
+            generated_at="2026-11-28T12:00:00Z",
+            single_call_trilingual=True,
+        )
+        assert len(calls) == 1
+        assert calls[0]["has_schema"] is True
+        assert sum(gp.llm_calls_made for gp in res1.by_lang.values()) == 1
+        assert all(not gp.used_fallback and gp.why_source == "llm" for gp in res1.by_lang.values())
+
+        # Repeat call hits standard per-language SQLite cache (works in BOTH modes!)
+        res2 = generate_trilingual_prediction(
+            store,
+            pack,
+            client=client,
+            generated_at="2026-11-28T12:05:00Z",
+            single_call_trilingual=True,
+        )
+        assert len(calls) == 1
+        assert all(gp.cache_hit and gp.llm_calls_made == 0 for gp in res2.by_lang.values())
+
+        # Compatible with 3-call mode reading the exact same SQLite cache rows
+        res3 = generate_trilingual_prediction(
+            store,
+            pack,
+            client=client,
+            generated_at="2026-11-28T12:10:00Z",
+            single_call_trilingual=False,
+        )
+        assert len(calls) == 1
+        assert all(gp.cache_hit for gp in res3.by_lang.values())
+
+        # 3. Partial-language retry failure preserves valid en/kk LLM outputs and falls back ONLY ru
+        retry_calls = 0
+
+        class _PartialFailClient:
+            supports_response_schema = False
+
+            @property
+            def provider_name(self) -> str:
+                return "gemini"
+
+            @property
+            def model_name(self) -> str:
+                return "gemini-3.5-flash-lite"
+
+            @property
+            def is_configured(self) -> bool:
+                return True
+
+            def generate_json(
+                self,
+                *,
+                system_prompt: str,
+                user_prompt: str,
+                repair_turns: list[tuple[str, str]] | None = None,
+            ) -> str:
+                nonlocal retry_calls
+                retry_calls += 1
+                return json.dumps(bad_ru, ensure_ascii=False)
+
+            def close(self) -> None:
+                pass
+
+        res_partial = generate_trilingual_prediction(
+            store,
+            pack,
+            client=_PartialFailClient(),
+            force_refresh=True,
+            generated_at="2026-11-28T12:15:00Z",
+            single_call_trilingual=True,
+        )
+        assert retry_calls == 2
+        assert sum(gp.llm_calls_made for gp in res_partial.by_lang.values()) == 2
+        assert res_partial.by_lang["en"].why_source == "llm"
+        assert res_partial.by_lang["kk"].why_source == "llm"
+        assert res_partial.by_lang["ru"].why_source == "template"
+        assert res_partial.by_lang["ru"].used_fallback is True
+
+        # 4. Russian natural illustrative phrasing passes while Kazakh leakage in ru is rejected
+        ok_ru_order = _make_trilingual_payload(
+            pack,
+            ru_why_override=(
+                "Базовые вероятности: хозяева 28%, ничья 27%, гости 45%. "
+                "Приведенный прогноз авторов голов носит иллюстративный характер."
+            ),
+        )
+        ok_res = evaluate_trilingual_llm_output(json.dumps(ok_ru_order, ensure_ascii=False), pack)
+        assert ok_res.is_fully_valid
+        kk_leak_in_ru = _make_trilingual_payload(
+            pack,
+            ru_why_override=(
+                "Базовые вероятности: хозяева 28%, ничья 27%, гости 45%. "
+                "Прогноз голов представлен как иллюстративті сценарий."
+            ),
+        )
+        leak_res = evaluate_trilingual_llm_output(
+            json.dumps(kk_leak_in_ru, ensure_ascii=False), pack
+        )
+        assert not leak_res.is_fully_valid
+        assert leak_res.per_lang_errors["ru"]
+    finally:
+        store.close()

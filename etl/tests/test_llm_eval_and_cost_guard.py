@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import httpx
+from touchline.config import Settings
 from touchline.db.store import TouchlineStore
 from touchline.llm.client import (
     AnthropicLlmClient,
@@ -21,6 +22,7 @@ from touchline.llm.client import (
 )
 from touchline.llm.eval_harness import (
     evaluate_model_on_packs,
+    evaluate_model_trilingual_on_packs,
     render_eval_markdown,
     select_winning_model,
 )
@@ -1046,6 +1048,7 @@ def test_predict_pipeline_nearest_first_budget_cache_and_llm_preservation(tmp_pa
             api_football_key=None,
             enable_fotmob=False,
             enable_understat=False,
+            llm_single_call_trilingual=False,
         )
         summary_md = tmp_path / "step_summary.md"
 
@@ -1202,6 +1205,7 @@ def test_predict_pipeline_quota_exhausted_short_circuits_immediately(tmp_path: P
             api_football_key=None,
             enable_fotmob=False,
             enable_understat=False,
+            llm_single_call_trilingual=False,
         )
         summary_md = tmp_path / "quota_summary.md"
         res = run_prediction_and_evaluation_pipeline(
@@ -1227,3 +1231,213 @@ def test_predict_pipeline_quota_exhausted_short_circuits_immediately(tmp_path: P
         )
     finally:
         store.close()
+
+
+def test_trilingual_eval_harness_and_budget_3x_throughput(tmp_path: Path) -> None:
+    """#72: trilingual eval harness uses 1 call/match and doubles/triples budget throughput."""
+    store, pred, apps = _seed_store_and_fixture(tmp_path)
+    try:
+        ratings = compute_form_ratings(apps, as_of_date="2026-12-05")
+        pack = build_match_feature_pack(
+            store,
+            match_id="eng-premier-league:2026-27:chelsea:vs:arsenal",
+            baseline_prediction=pred,
+            all_appearances=apps,
+            form_ratings=ratings,
+            goal_timings=[],
+            as_of_date="2026-12-05",
+        )
+        fb_en = build_deterministic_fallback(pack, "en")
+        fb_kk = build_deterministic_fallback(pack, "kk")
+        fb_ru = build_deterministic_fallback(pack, "ru")
+        tri_json = json.dumps(
+            {
+                "predicted_score": fb_en.predicted_score.model_dump(),
+                "probabilities": fb_en.probabilities.model_dump(),
+                "predicted_scorers": [e.model_dump() for e in fb_en.predicted_scorers],
+                "key_factors": [
+                    {
+                        "id": kf.id,
+                        "label": {
+                            "en": kf.label,
+                            "kk": fb_kk.key_factors[i].label,
+                            "ru": fb_ru.key_factors[i].label,
+                        },
+                    }
+                    for i, kf in enumerate(fb_en.key_factors)
+                ],
+                "why": {"en": fb_en.why, "kk": fb_kk.why, "ru": fb_ru.why},
+            },
+            ensure_ascii=False,
+        )
+
+        class _FakeTriEvalClient:
+            supports_response_schema = True
+            last_usage = LlmUsage(
+                input_tokens=4200, output_tokens=1140, total_tokens=5340, latency_ms=2100.0
+            )
+
+            @property
+            def provider_name(self) -> str:
+                return "gemini"
+
+            @property
+            def model_name(self) -> str:
+                return "gemini-3.5-flash-lite"
+
+            @property
+            def is_configured(self) -> bool:
+                return True
+
+            def generate_json(
+                self,
+                *,
+                system_prompt: str,
+                user_prompt: str,
+                repair_turns: list[tuple[str, str]] | None = None,
+                response_schema: dict[str, Any] | None = None,
+            ) -> str:
+                return tri_json
+
+            def close(self) -> None:
+                pass
+
+        summary = evaluate_model_trilingual_on_packs(
+            _FakeTriEvalClient(), [pack], tier="flash-lite"
+        )
+        assert summary.mode == "trilingual"
+        assert summary.api_calls_made == 1
+        assert summary.total_predictions == 3
+        assert summary.first_try_valid_count == 3
+        assert summary.passes_per_lang_trilingual_gate is True
+        assert summary.total_input_tokens == 4200
+        assert summary.total_output_tokens == 1140
+
+        md = render_eval_markdown(
+            generated_at="2026-11-30T09:00:00Z",
+            as_of_date="2026-12-05",
+            provider="gemini",
+            listed_models=[],
+            selection=None,
+            results=[summary],
+            winner=summary,
+            sample_matches_count=1,
+            langs=("en", "kk", "ru"),
+        )
+        assert "| `gemini-3.5-flash-lite` | trilingual | 1 | 3 |" in md
+        assert "en:1/1, kk:1/1, ru:1/1" in md
+    finally:
+        store.close()
+
+    # Pipeline budget test: max_llm_calls=2 with single_call_trilingual=True generates
+    # 2 full trilingual matches (6 localized LLM predictions) from just 2 API calls!
+    p_store = _seed_two_league_pipeline_store(tmp_path / "tri_budget")
+    try:
+        tri_calls = 0
+
+        class _FakeTriPipelineClient:
+            supports_response_schema = False
+
+            @property
+            def provider_name(self) -> str:
+                return "gemini"
+
+            @property
+            def model_name(self) -> str:
+                return "gemini-3.5-flash-lite"
+
+            @property
+            def is_configured(self) -> bool:
+                return True
+
+            def generate_json(
+                self,
+                *,
+                system_prompt: str,
+                user_prompt: str,
+                repair_turns: list[tuple[str, str]] | None = None,
+            ) -> str:
+                nonlocal tri_calls
+                tri_calls += 1
+                raw_json = user_prompt.split("Grounded feature pack (use ONLY these facts):\n", 1)[
+                    1
+                ]
+                payload = json.loads(raw_json)
+                base_p = payload["baseline"]["probabilities"]
+                hp = round(float(base_p["home_win"]) * 100)
+                dp = round(float(base_p["draw"]) * 100)
+                ap = round(float(base_p["away_win"]) * 100)
+                return json.dumps(
+                    {
+                        "predicted_score": payload["baseline"]["predicted_score"],
+                        "probabilities": base_p,
+                        "predicted_scorers": [
+                            {
+                                "player_id": e["player"]["id"],
+                                "player_name": e["player"]["name"],
+                                "team": e["team"],
+                                "minute": e["minute"],
+                                "added_time": e["added_time"],
+                                "confidence": e["confidence"],
+                            }
+                            for e in payload["predicted_scorers"]
+                        ],
+                        "key_factors": [
+                            {
+                                "id": "home_edge",
+                                "label": {
+                                    "en": "Home form",
+                                    "kk": "Алаң басымдығы",
+                                    "ru": "Фактор поля",
+                                },
+                            }
+                        ],
+                        "why": {
+                            "en": (
+                                f"Baseline probabilities are {hp}% home, {dp}% draw, {ap}% away. "
+                                "Projected scorers reflect an illustrative scenario."
+                            ),
+                            "kk": (
+                                f"Базалық ықтималдықтар: үй иелері {hp}%, тең {dp}%, қонақ {ap}%. "
+                                "Гол авторлары тек иллюстративті сценарий ретінде берілген."
+                            ),
+                            "ru": (
+                                f"Базовые вероятности: хозяева {hp}%, ничья {dp}%, гости {ap}%. "
+                                "Авторы голов приведены как иллюстративный сценарий."
+                            ),
+                        },
+                    },
+                    ensure_ascii=False,
+                )
+
+            def close(self) -> None:
+                pass
+
+        settings = Settings(
+            db_path=tmp_path / "tri_budget" / "budget_pipeline.sqlite",
+            raw_cache_dir=tmp_path / "tri_budget" / "raw",
+            user_agent="test",
+            football_data_org_key=None,
+            api_football_key=None,
+            enable_fotmob=False,
+            enable_understat=False,
+        )
+        res = run_prediction_and_evaluation_pipeline(
+            p_store,
+            settings,
+            as_of_date="2026-11-29",
+            horizon_days=18,
+            max_llm_calls=2,
+            export_json=False,
+            now_utc=datetime(2026, 11, 28, 10, 0, tzinfo=UTC),
+            llm_client=_FakeTriPipelineClient(),
+            annotation_stream=io.StringIO(),
+        )
+        assert tri_calls == 2
+        assert res["llm_calls_made"] == 2
+        assert res["llm_generated"] == 6
+        assert res["fallback_generated"] == 6
+        assert res["budget_deferred_fallbacks"] == 6
+        assert res["budget_exhausted"] == 1
+    finally:
+        p_store.close()

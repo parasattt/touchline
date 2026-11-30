@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -38,7 +39,8 @@ _ILLUSTRATIVE_SCENARIO_RE: dict[SupportedLang, re.Pattern[str]] = {
         re.IGNORECASE,
     ),
     "ru": re.compile(
-        r"(иллюстративн\w+\s+(?:сценар\w*|прогноз\w*|вариант\w*|пример\w*)"
+        r"(иллюстративн\w+\s+(?:\w+\s+)?(?:сценар\w*|прогноз\w*|вариант\w*|пример\w*|характер\w*)"
+        r"|сценар\w*\s+(?:\w+\s+){0,2}иллюстративн\w+"
         r"|условн\w+\s+сценар\w*|ориентировочн\w+\s+сценар\w*)",
         re.IGNORECASE,
     ),
@@ -185,6 +187,120 @@ class LlmNarrativeOutput(BaseModel):
         return self
 
 
+class LlmLocalizedText(BaseModel):
+    """Localized UI chip labels across all three supported Touchline locales."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    en: str = Field(min_length=2, max_length=96)
+    kk: str = Field(min_length=2, max_length=96)
+    ru: str = Field(min_length=2, max_length=96)
+
+    @model_validator(mode="after")
+    def _check_non_empty_and_no_betting(self) -> LlmLocalizedText:
+        for lang in SUPPORTED_LANGS:
+            val = str(getattr(self, lang)).strip()
+            if not val:
+                raise ValueError(f"localized label.{lang} must be non-empty")
+            if _FORBIDDEN_BETTING_RE.search(val):
+                raise ValueError(
+                    f"localized label.{lang} must not mention bookmakers, odds, or betting"
+                )
+        return self
+
+
+class LlmLocalizedWhy(BaseModel):
+    """Localized 2-3 sentence match reasoning across en, kk, and ru."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    en: str = Field(min_length=20, max_length=650)
+    kk: str = Field(min_length=20, max_length=650)
+    ru: str = Field(min_length=20, max_length=650)
+
+    @model_validator(mode="after")
+    def _check_why_lengths_and_no_betting(self) -> LlmLocalizedWhy:
+        for lang in SUPPORTED_LANGS:
+            cleaned = str(getattr(self, lang)).strip()
+            if len(cleaned) < 20:
+                raise ValueError(
+                    f"why.{lang} explanation must be at least 20 non-whitespace characters"
+                )
+            if _FORBIDDEN_BETTING_RE.search(cleaned):
+                raise ValueError(
+                    f"why.{lang} explanation must not mention bookmakers, odds, or betting"
+                )
+        return self
+
+
+class LlmTrilingualKeyFactor(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+    label: LlmLocalizedText
+
+    @model_validator(mode="after")
+    def _check_id(self) -> LlmTrilingualKeyFactor:
+        if not _ID_RE.match(self.id):
+            raise ValueError(f"key_factor id {self.id!r} must match contract id pattern")
+        return self
+
+
+class LlmTrilingualNarrativeOutput(BaseModel):
+    """Single-call trilingual structured JSON contract returning en, kk, and ru together."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    predicted_score: LlmScore
+    probabilities: LlmProbabilities
+    predicted_scorers: list[LlmScorerEvent]
+    key_factors: list[LlmTrilingualKeyFactor] = Field(min_length=1, max_length=5)
+    why: LlmLocalizedWhy
+
+    @model_validator(mode="after")
+    def _check_unique_factors(self) -> LlmTrilingualNarrativeOutput:
+        ids = [kf.id for kf in self.key_factors]
+        if len(set(ids)) != len(ids):
+            raise ValueError("key_factors must have unique ids")
+        return self
+
+    def to_localized_output(self, lang: SupportedLang) -> LlmNarrativeOutput:
+        """Project the trilingual output onto a single locale's ``LlmNarrativeOutput``."""
+        return LlmNarrativeOutput(
+            predicted_score=self.predicted_score,
+            probabilities=self.probabilities,
+            predicted_scorers=list(self.predicted_scorers),
+            key_factors=[
+                LlmKeyFactor(id=kf.id, label=str(getattr(kf.label, lang)))
+                for kf in self.key_factors
+            ],
+            why=str(getattr(self.why, lang)),
+        )
+
+
+@dataclass(frozen=True)
+class TrilingualValidationResult:
+    """Granular per-language and shared-field validation report for single-call trilingual JSON."""
+
+    valid_by_lang: dict[SupportedLang, LlmNarrativeOutput]
+    shared_errors: list[str]
+    per_lang_errors: dict[SupportedLang, list[str]]
+
+    @property
+    def all_errors(self) -> list[str]:
+        errs: list[str] = list(self.shared_errors)
+        for lang in SUPPORTED_LANGS:
+            for msg in self.per_lang_errors.get(lang, []):
+                errs.append(f"[{lang}] {msg}")
+        return errs
+
+    @property
+    def is_fully_valid(self) -> bool:
+        return not self.shared_errors and all(
+            not self.per_lang_errors.get(lang) for lang in SUPPORTED_LANGS
+        )
+
+
 def _inline_json_schema_node(node: Any, defs: dict[str, Any]) -> Any:
     """Recursively dereference ``$defs``/``$ref`` and tighten objects for provider strict mode."""
     if isinstance(node, list):
@@ -226,6 +342,17 @@ def build_narrative_json_schema() -> dict[str, Any]:
     return inlined
 
 
+def build_trilingual_narrative_json_schema() -> dict[str, Any]:
+    """Return a self-contained JSON Schema for ``LlmTrilingualNarrativeOutput``."""
+    raw = LlmTrilingualNarrativeOutput.model_json_schema()
+    defs = raw.get("$defs")
+    defs_dict = defs if isinstance(defs, dict) else {}
+    inlined = _inline_json_schema_node(raw, defs_dict)
+    if not isinstance(inlined, dict):
+        raise RuntimeError("Failed to build trilingual narrative JSON schema object")
+    return inlined
+
+
 def _strip_code_fences(raw_text: str) -> str:
     text = raw_text.strip()
     if text.startswith("```"):
@@ -251,24 +378,13 @@ def _valid_squad_map(pack: MatchFeaturePack, team: Literal["home", "away"]) -> d
     return valid
 
 
-def validate_llm_output_against_feature_pack(
-    raw_text: str,
+def _validate_shared_match_invariants(
+    predicted_score: LlmScore,
+    probabilities: LlmProbabilities,
+    predicted_scorers: list[LlmScorerEvent],
     pack: MatchFeaturePack,
-    lang: SupportedLang,
-) -> LlmNarrativeOutput:
-    """Parse and strictly validate LLM JSON against Pydantic schema and feature-pack invariants."""
-    cleaned = _strip_code_fences(raw_text)
-    try:
-        parsed_json = json.loads(cleaned)
-    except json.JSONDecodeError as exc:
-        raise LlmValidationError([f"Invalid JSON syntax: {exc}"]) from exc
-
-    try:
-        output = LlmNarrativeOutput.model_validate(parsed_json)
-    except ValidationError as exc:
-        errs = [f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()]
-        raise LlmValidationError(errs) from exc
-
+) -> list[str]:
+    """Validate language-independent scoreline, verbatim probability, and squad invariants."""
     errors: list[str] = []
 
     # 1. Predicted score must belong to the statistical baseline's top-5 scorelines
@@ -276,7 +392,7 @@ def validate_llm_output_against_feature_pack(
         (int(item["score"]["home"]), int(item["score"]["away"]))
         for item in pack.baseline["top_scorelines"][:5]
     ]
-    chosen_score = (output.predicted_score.home, output.predicted_score.away)
+    chosen_score = (predicted_score.home, predicted_score.away)
     if chosen_score not in top5:
         errors.append(
             f"predicted_score {chosen_score[0]}-{chosen_score[1]} is not in baseline top-5 {top5}"
@@ -285,7 +401,7 @@ def validate_llm_output_against_feature_pack(
     # 2. Probabilities must be copied verbatim from baseline (never invented or altered)
     base_p = pack.baseline["probabilities"]
     for field_name in ("home_win", "draw", "away_win"):
-        got_v = float(getattr(output.probabilities, field_name))
+        got_v = float(getattr(probabilities, field_name))
         exp_v = float(base_p[field_name])
         if abs(got_v - exp_v) > 1e-4:
             errors.append(
@@ -296,14 +412,14 @@ def validate_llm_output_against_feature_pack(
     #    never invent players for a side whose squad history is genuinely unavailable (e.g. MW1).
     valid_home = _valid_squad_map(pack, "home")
     valid_away = _valid_squad_map(pack, "away")
-    h_goals = sum(1 for e in output.predicted_scorers if e.team == "home")
-    a_goals = sum(1 for e in output.predicted_scorers if e.team == "away")
+    h_goals = sum(1 for e in predicted_scorers if e.team == "home")
+    a_goals = sum(1 for e in predicted_scorers if e.team == "away")
 
     if valid_home:
-        if h_goals != output.predicted_score.home:
+        if h_goals != predicted_score.home:
             errors.append(
                 f"predicted_scorers home count ({h_goals}) must equal predicted_score.home "
-                f"({output.predicted_score.home})"
+                f"({predicted_score.home})"
             )
     elif h_goals > 0:
         errors.append(
@@ -311,10 +427,10 @@ def validate_llm_output_against_feature_pack(
         )
 
     if valid_away:
-        if a_goals != output.predicted_score.away:
+        if a_goals != predicted_score.away:
             errors.append(
                 f"predicted_scorers away count ({a_goals}) must equal predicted_score.away "
-                f"({output.predicted_score.away})"
+                f"({predicted_score.away})"
             )
     elif a_goals > 0:
         errors.append(
@@ -322,7 +438,7 @@ def validate_llm_output_against_feature_pack(
         )
 
     prev_t: tuple[int, int] = (-1, -1)
-    for idx, ev in enumerate(output.predicted_scorers):
+    for idx, ev in enumerate(predicted_scorers):
         pool = valid_home if ev.team == "home" else valid_away
         if ev.player_id not in pool:
             errors.append(
@@ -334,6 +450,18 @@ def validate_llm_output_against_feature_pack(
             errors.append("predicted_scorers must be sorted in chronological minute order")
             break
         prev_t = cur_t
+
+    return errors
+
+
+def _validate_localized_text_invariants(
+    output: LlmNarrativeOutput,
+    pack: MatchFeaturePack,
+    lang: SupportedLang,
+) -> list[str]:
+    """Validate script, '%' citation, illustrative scenario, and confidence-tier framing."""
+    errors: list[str] = []
+    base_p = pack.baseline["probabilities"]
 
     # 4. Script sanity check for requested language (en vs kk/ru)
     cyr_count = len(_CYRILLIC_RE.findall(output.why))
@@ -406,7 +534,176 @@ def validate_llm_output_against_feature_pack(
     if det_tier == "high" and _CLAIM_LOW_CONF_RE[lang].search(output.why):
         errors.append("why explanation claims low confidence when deterministic tier is 'high'")
 
+    return errors
+
+
+def validate_llm_output_against_feature_pack(
+    raw_text: str,
+    pack: MatchFeaturePack,
+    lang: SupportedLang,
+) -> LlmNarrativeOutput:
+    """Parse and strictly validate LLM JSON against Pydantic schema and feature-pack invariants."""
+    cleaned = _strip_code_fences(raw_text)
+    try:
+        parsed_json = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise LlmValidationError([f"Invalid JSON syntax: {exc}"]) from exc
+
+    try:
+        output = LlmNarrativeOutput.model_validate(parsed_json)
+    except ValidationError as exc:
+        errs = [f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()]
+        raise LlmValidationError(errs) from exc
+
+    errors = _validate_shared_match_invariants(
+        output.predicted_score,
+        output.probabilities,
+        output.predicted_scorers,
+        pack,
+    )
+    errors.extend(_validate_localized_text_invariants(output, pack, lang))
+
     if errors:
         raise LlmValidationError(errors)
 
     return output
+
+
+def evaluate_trilingual_llm_output(
+    raw_text: str,
+    pack: MatchFeaturePack,
+) -> TrilingualValidationResult:
+    """Parse and validate single-call trilingual JSON with granular per-language error tracking.
+
+    Even if one locale fails schema/framing validation, any sibling locales whose shared
+    fields and localized narrative pass every invariant are returned in ``valid_by_lang``
+    so callers can perform targeted repair or partial fallback without discarding good locales.
+    """
+    per_lang_errors: dict[SupportedLang, list[str]] = {lang: [] for lang in SUPPORTED_LANGS}
+    valid_by_lang: dict[SupportedLang, LlmNarrativeOutput] = {}
+
+    cleaned = _strip_code_fences(raw_text)
+    try:
+        parsed_json = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        msg = f"Invalid JSON syntax: {exc}"
+        return TrilingualValidationResult(
+            valid_by_lang={},
+            shared_errors=[msg],
+            per_lang_errors=per_lang_errors,
+        )
+
+    if not isinstance(parsed_json, dict):
+        return TrilingualValidationResult(
+            valid_by_lang={},
+            shared_errors=["Top-level JSON value must be an object"],
+            per_lang_errors=per_lang_errors,
+        )
+
+    try:
+        tri = LlmTrilingualNarrativeOutput.model_validate(parsed_json)
+        shared_errors = _validate_shared_match_invariants(
+            tri.predicted_score,
+            tri.probabilities,
+            tri.predicted_scorers,
+            pack,
+        )
+        for lang in SUPPORTED_LANGS:
+            loc = tri.to_localized_output(lang)
+            loc_errs = _validate_localized_text_invariants(loc, pack, lang)
+            per_lang_errors[lang] = loc_errs
+            if not shared_errors and not loc_errs:
+                valid_by_lang[lang] = loc
+        return TrilingualValidationResult(
+            valid_by_lang=valid_by_lang,
+            shared_errors=shared_errors,
+            per_lang_errors=per_lang_errors,
+        )
+    except ValidationError as exc:
+        # Attempt granular per-language projection so a schema slip in one locale
+        # (e.g., why.ru > 650 chars) does not unnecessarily discard valid sibling locales.
+        raw_score = parsed_json.get("predicted_score")
+        raw_probs = parsed_json.get("probabilities")
+        raw_scorers = parsed_json.get("predicted_scorers")
+        raw_kfs = parsed_json.get("key_factors")
+        raw_why = parsed_json.get("why")
+
+        shared_errors = []
+        try:
+            score_obj = LlmScore.model_validate(raw_score)
+            probs_obj = LlmProbabilities.model_validate(raw_probs)
+            if not isinstance(raw_scorers, list):
+                raise ValueError("predicted_scorers must be a list")
+            scorer_objs = [LlmScorerEvent.model_validate(item) for item in raw_scorers]
+            shared_errors = _validate_shared_match_invariants(
+                score_obj, probs_obj, scorer_objs, pack
+            )
+        except (ValidationError, ValueError):
+            errs = [f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()]
+            return TrilingualValidationResult(
+                valid_by_lang={},
+                shared_errors=errs,
+                per_lang_errors=per_lang_errors,
+            )
+
+        if not isinstance(raw_kfs, list) or not isinstance(raw_why, dict):
+            errs = [f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()]
+            return TrilingualValidationResult(
+                valid_by_lang={},
+                shared_errors=errs,
+                per_lang_errors=per_lang_errors,
+            )
+
+        for lang in SUPPORTED_LANGS:
+            proj_kfs: list[dict[str, Any]] = []
+            for item in raw_kfs:
+                if isinstance(item, dict):
+                    lbl = item.get("label")
+                    proj_kfs.append(
+                        {
+                            "id": item.get("id"),
+                            "label": lbl.get(lang) if isinstance(lbl, dict) else None,
+                        }
+                    )
+            projected = {
+                "predicted_score": raw_score,
+                "probabilities": raw_probs,
+                "predicted_scorers": raw_scorers,
+                "key_factors": proj_kfs,
+                "why": raw_why.get(lang),
+            }
+            try:
+                loc = LlmNarrativeOutput.model_validate(projected)
+            except ValidationError as loc_exc:
+                per_lang_errors[lang] = [
+                    f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in loc_exc.errors()
+                ]
+                continue
+            loc_errs = _validate_localized_text_invariants(loc, pack, lang)
+            per_lang_errors[lang] = loc_errs
+            if not shared_errors and not loc_errs:
+                valid_by_lang[lang] = loc
+
+        if not shared_errors and all(not per_lang_errors[lg] for lg in SUPPORTED_LANGS):
+            # Catch extra top-level keys that failed strict model_validate(parsed_json)
+            shared_errors = [
+                f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors()
+            ]
+            valid_by_lang = {}
+
+        return TrilingualValidationResult(
+            valid_by_lang=valid_by_lang,
+            shared_errors=shared_errors,
+            per_lang_errors=per_lang_errors,
+        )
+
+
+def validate_trilingual_llm_output_against_feature_pack(
+    raw_text: str,
+    pack: MatchFeaturePack,
+) -> dict[SupportedLang, LlmNarrativeOutput]:
+    """Parse and strictly validate single-call trilingual JSON across en, kk, and ru."""
+    res = evaluate_trilingual_llm_output(raw_text, pack)
+    if not res.is_fully_valid:
+        raise LlmValidationError(res.all_errors)
+    return res.valid_by_lang
