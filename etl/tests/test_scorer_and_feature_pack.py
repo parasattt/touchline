@@ -19,6 +19,7 @@ from touchline.models.scorer_allocator import (
     GoalEventTiming,
     allocate_match_scenario,
     build_scorer_candidates,
+    compute_club_goal_timing_profile,
     compute_minute_bucket_profile,
     effective_minute_to_contract,
 )
@@ -339,7 +340,19 @@ def test_match_feature_pack_end_to_end_and_no_odds_leak(tmp_path: Path) -> None:
     assert pack.head_to_head.away_club_wins == 1
     assert len(pack.inputs_hash) == 64
 
-    prompt_json = str(pack.to_llm_prompt_dict()).lower()
+    prompt_dict = pack.to_llm_prompt_dict()
+    assert "goal_timing_profile" in prompt_dict["home"]
+    assert "goal_timing_profile" in prompt_dict["away"]
+    assert prompt_dict["home"]["goal_timing_profile"]["buckets"] == [
+        "1-15",
+        "16-30",
+        "31-45",
+        "46-60",
+        "61-75",
+        "76-95",
+    ]
+    assert prompt_dict["home"]["goal_timing_profile"]["flags"] == []
+    prompt_json = str(prompt_dict).lower()
     assert "odds" not in prompt_json
     assert "2.35" not in prompt_json
 
@@ -653,3 +666,117 @@ def test_prior_season_summary_omitted_once_ten_matches_played(tmp_path: Path) ->
         assert pack.head_to_head.last_meeting_season == "2025-26"
     finally:
         store.close()
+
+
+def test_club_goal_timing_profile_leakage_small_sample_and_flags() -> None:
+    """#66: leak-free 15-min buckets (last 10 + season), <8-goal flag suppression, & gated flags."""
+    # 1. Small sample (7 goals < 8 threshold, even if 100% are in 76-95') -> flags MUST stay ()!
+    small_events = [
+        GoalEventTiming("eng-premier-league", "2026-09-01", "everton", "chelsea", 85, 0, f"m-{i}")
+        for i in range(7)
+    ]
+    small_prof = compute_club_goal_timing_profile(
+        small_events, club_id="everton", as_of_date="2026-11-29"
+    )
+    assert small_prof.season_scored == (0, 0, 0, 0, 0, 7)
+    assert small_prof.flags == ()
+
+    # 2. Leak-free cutoff & last-10 vs season separation + gated flags (>= 8 goals)
+    # 12 league matches (m-0 oldest .. m-11 newest):
+    # - Oldest 2 matches (m-0, m-1): 2 early goals in 1-15' (season only, NOT in last 10!)
+    # - Last 10 matches (m-2..m-11): 10 goals in 2nd half (6 in 76-95', 4 in 61-75') ->
+    #   total season = 12 (10/12 = 83% 2nd half, 6/12 = 50% late 76-95')
+    # - Plus 8 conceded in 76-95' (late_conceder_76_95 + second_half_vulnerable)
+    # - Plus 20 FUTURE events ON/AFTER as_of_date in 1-15' (MUST be ignored!)
+    events: list[GoalEventTiming] = []
+    recent_10_ids: list[str] = []
+    for i in range(12):
+        dt = (date(2026, 8, 22) + timedelta(days=7 * i)).isoformat()
+        mid = f"m-{i:02d}"
+        if i >= 2:
+            recent_10_ids.append(mid)
+        if i < 2:
+            events.append(GoalEventTiming("eng-premier-league", dt, "everton", "opp", 10, 0, mid))
+        elif i < 6:
+            events.append(GoalEventTiming("eng-premier-league", dt, "everton", "opp", 68, 0, mid))
+        else:
+            events.append(GoalEventTiming("eng-premier-league", dt, "everton", "opp", 84, 0, mid))
+        if i >= 4:
+            events.append(GoalEventTiming("eng-premier-league", dt, "opp", "everton", 88, 0, mid))
+    # Future leak trap ON as_of_date -> MUST be excluded!
+    for j in range(20):
+        events.append(
+            GoalEventTiming(
+                "eng-premier-league", "2026-11-29", "everton", "opp", 5, 0, f"future-{j}"
+            )
+        )
+
+    prof = compute_club_goal_timing_profile(
+        events,
+        club_id="everton",
+        as_of_date="2026-11-29",
+        recent_match_ids=list(reversed(recent_10_ids)),
+    )
+    assert prof.season_scored == (2, 0, 0, 0, 4, 6)
+    assert prof.last_10_scored == (0, 0, 0, 0, 4, 6)
+    assert prof.season_conceded == (0, 0, 0, 0, 0, 8)
+    assert prof.last_10_conceded == (0, 0, 0, 0, 0, 8)
+    assert "late_scorer_76_95" in prof.flags
+    assert "second_half_heavy" in prof.flags
+    assert "late_conceder_76_95" in prof.flags
+    assert "second_half_vulnerable" in prof.flags
+    assert "fast_starter_1_15" not in prof.flags
+
+    # 3. Fast starter (4/10 goals in 1-15', 7/10 in 1st half) -> fast_starter + first_half_heavy
+    fast_events = (
+        [
+            GoalEventTiming("eng-premier-league", "2026-09-10", "liverpool", "opp", 8, 0, f"f-{i}")
+            for i in range(4)
+        ]
+        + [
+            GoalEventTiming(
+                "eng-premier-league", "2026-09-20", "liverpool", "opp", 35, 0, f"f2-{i}"
+            )
+            for i in range(3)
+        ]
+        + [
+            GoalEventTiming(
+                "eng-premier-league", "2026-10-01", "liverpool", "opp", 65, 0, f"f3-{i}"
+            )
+            for i in range(3)
+        ]
+    )
+    fast_prof = compute_club_goal_timing_profile(
+        fast_events, club_id="liverpool", as_of_date="2026-11-29"
+    )
+    assert "fast_starter_1_15" in fast_prof.flags
+    assert "first_half_heavy" in fast_prof.flags
+    prompt_dict = fast_prof.to_prompt_dict()
+    assert prompt_dict["buckets"] == ["1-15", "16-30", "31-45", "46-60", "61-75", "76-95"]
+    assert prompt_dict["season_scored"] == [4, 0, 3, 0, 3, 0]
+
+    # 4. Prior-season events MUST NOT bleed into current-season buckets/flags (MW1 safety!)
+    prior_events = [
+        GoalEventTiming(
+            "eng-premier-league",
+            "2026-04-10",
+            "arsenal",
+            "opp",
+            88,
+            0,
+            f"prev-{i}",
+            season_id="2025-26",
+        )
+        for i in range(12)
+    ]
+    mw1_prof = compute_club_goal_timing_profile(
+        prior_events,
+        club_id="arsenal",
+        as_of_date="2026-08-21",
+        season_id="2026-27",
+        competition_id="eng-premier-league",
+        recent_match_ids=[],
+    )
+    assert mw1_prof.season_scored == (0, 0, 0, 0, 0, 0)
+    assert mw1_prof.last_10_scored == (0, 0, 0, 0, 0, 0)
+    assert mw1_prof.flags == ()

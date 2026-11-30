@@ -43,9 +43,11 @@ from touchline.models.probable_xi import (
     load_club_history_and_absences_from_store,
 )
 from touchline.models.scorer_allocator import (
+    ClubGoalTimingProfile,
     GoalEventTiming,
     MatchScenario,
     allocate_match_scenario,
+    compute_club_goal_timing_profile,
 )
 
 
@@ -101,6 +103,7 @@ class TeamFeatureSummary:
     coach_matches_in_charge: int | None = None
     coach_source: str | None = None
     recent_managerial_change: bool | None = None
+    goal_timing_profile: ClubGoalTimingProfile | None = None
 
 
 @dataclass(frozen=True)
@@ -255,9 +258,15 @@ class MatchFeaturePack:
         home_dict = asdict(self.home)
         if self.home.prior_season_summary is None:
             home_dict.pop("prior_season_summary", None)
+        home_dict.pop("goal_timing_profile", None)
+        if self.home.goal_timing_profile is not None:
+            home_dict["goal_timing_profile"] = self.home.goal_timing_profile.to_prompt_dict()
         away_dict = asdict(self.away)
         if self.away.prior_season_summary is None:
             away_dict.pop("prior_season_summary", None)
+        away_dict.pop("goal_timing_profile", None)
+        if self.away.goal_timing_profile is not None:
+            away_dict["goal_timing_profile"] = self.away.goal_timing_profile.to_prompt_dict()
         return {
             "match": {
                 "match_id": self.match_id,
@@ -670,6 +679,7 @@ def _build_team_summary(
     match_date: str,
     as_of_date: str,
     standings: Mapping[str, tuple[int, int, int, int]],
+    goal_timings: Sequence[GoalEventTiming] = (),
 ) -> TeamFeatureSummary:
     c_row = store.conn.execute(
         "SELECT canonical_name, short_name FROM clubs WHERE club_id = ?",
@@ -789,6 +799,15 @@ def _build_team_summary(
         if played < EARLY_SEASON_PRIOR_SUMMARY_MAX_PLAYED
         else None
     )
+    recent_match_ids = [str(r["match_id"]) for r in recent_rows[:10]]
+    goal_timing_profile = compute_club_goal_timing_profile(
+        goal_timings,
+        club_id=club_id,
+        as_of_date=as_of_date,
+        season_id=season_id,
+        competition_id=competition_id,
+        recent_match_ids=recent_match_ids,
+    )
 
     return TeamFeatureSummary(
         club_id=club_id,
@@ -814,6 +833,7 @@ def _build_team_summary(
         coach_matches_in_charge=coach_matches_in_charge,
         coach_source=coach_source,
         recent_managerial_change=recent_managerial_change,
+        goal_timing_profile=goal_timing_profile,
     )
 
 
@@ -1046,6 +1066,7 @@ def build_match_feature_pack(
         match_date=match_date,
         as_of_date=eff_as_of,
         standings=standings,
+        goal_timings=goal_timings,
     )
     away_sum = _build_team_summary(
         store,
@@ -1056,6 +1077,7 @@ def build_match_feature_pack(
         match_date=match_date,
         as_of_date=eff_as_of,
         standings=standings,
+        goal_timings=goal_timings,
     )
     h2h = _build_h2h_summary(
         store, home_club_id=home_id, away_club_id=away_id, as_of_date=eff_as_of
