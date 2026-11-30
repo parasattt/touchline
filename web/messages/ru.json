@@ -187,7 +187,15 @@
     "availability": "Доступность игроков",
     "injuries": "Травмы",
     "suspensions": "Дисквалификации",
-    "estimated": "Оценочные данные"
+    "estimated": "Оценочные данные",
+    "breadcrumb": "Навигационная цепочка",
+    "matchweekNav": "Навигация по туру",
+    "miniScoreboard": "Краткое табло матча",
+    "prevMatchAria": "Предыдущий матч: {home} — {away}",
+    "nextMatchAria": "Следующий матч: {home} — {away}",
+    "topScorelines": "Наиболее вероятные счета",
+    "moreThisMatchweek": "Другие прогнозы этого тура",
+    "allPredictions": "Все прогнозы"
   },
   "History": {
     "browse": "Обзор лиг",

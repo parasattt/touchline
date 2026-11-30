@@ -1,11 +1,15 @@
+import { Users } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { clubMonogram } from "@/lib/club-brand";
+import { ClubBadge } from "@/components/club-badge";
+import { Card, Pill } from "@/components/design-system";
+import { clubAccent, clubMonogram, clubSurfaces } from "@/lib/club-brand";
 import type { ClubRef, Match } from "@/lib/data/types";
+import { PitchSvg, type PitchMarker } from "./pitch-svg";
 
 type Lineup = NonNullable<NonNullable<Match["prediction"]>["lineups"]["home"]>;
 type Player = Lineup["players"][number];
 
-function getPitchMarkers(players: Player[]) {
+function getPitchMarkers(players: Player[]): PitchMarker[] {
   const lines = new Map<number, Player[]>();
   for (const player of players) {
     if (player.line === null || player.slot === null) continue;
@@ -19,7 +23,9 @@ function getPitchMarkers(players: Player[]) {
       line
         .sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0))
         .map((player, slot) => ({
-          player: player.player,
+          id: player.player.id,
+          name: player.player.name,
+          monogram: clubMonogram(player.player.name),
           x: (360 * (slot + 1)) / (line.length + 1),
           y: 190 - (155 * index) / Math.max(1, lines.size - 1),
         })),
@@ -42,41 +48,49 @@ export async function MatchLineups({
 
   function teamLineup(club: ClubRef, lineup: Lineup | null | undefined) {
     const markers = lineup ? getPitchMarkers(lineup.players) : [];
+    const accentDark = clubAccent(club.primary_color, clubSurfaces.dark);
+    const accentLight = clubAccent(club.primary_color, clubSurfaces.light);
+
     return (
-      <div className="score-panel">
-        <h3 className="mb-3 flex items-baseline justify-between gap-2 font-semibold">
-          {club.name}
-          <span className="text-sm text-muted-foreground">
-            {lineup?.formation ?? ""}
+      <Card className="p-4 sm:p-5">
+        <h3 className="mb-3.5 flex items-center justify-between gap-2 font-display text-base font-bold text-foreground">
+          <span className="flex min-w-0 items-center gap-2.5">
+            <ClubBadge
+              club={club}
+              decorative
+              className="size-8 rounded-lg text-[10px]"
+            />
+            <span className="truncate">{club.name}</span>
           </span>
+          {lineup?.formation && (
+            <Pill tone="neutral" className="shrink-0 font-mono text-[11px]">
+              {lineup.formation}
+            </Pill>
+          )}
         </h3>
         {lineup?.players.length ? (
           <>
             {markers.length > 0 && (
-              <svg
-                viewBox="0 0 360 224"
-                role="img"
-                aria-label={t("pitch", { club: club.name })}
-                className="match-pitch"
-              >
-                <path d="M10 10h340v204H10z M105 214v-58h150v58 M145 214v-25h70v25 M150 10a30 30 0 0 0 60 0" />
-                {markers.map(({ player, x, y }) => (
-                  <g key={player.id} transform={`translate(${x} ${y})`}>
-                    <title>{player.name}</title>
-                    <circle r="14" />
-                    <text textAnchor="middle" dominantBaseline="central">
-                      {clubMonogram(player.name)}
-                    </text>
-                  </g>
-                ))}
-              </svg>
+              <PitchSvg
+                markers={markers}
+                ariaLabel={t("pitch", { club: club.name })}
+                accentDark={accentDark}
+                accentLight={accentLight}
+              />
             )}
             <ul className="match-players">
               {lineup.players.map(
                 ({ player, position, form_rating: rating }) => (
                   <li key={player.id}>
-                    <span>
-                      {player.name} {position && <small>{t(position)}</small>}
+                    <span className="flex min-w-0 items-center gap-2">
+                      {position && (
+                        <small className="inline-flex min-w-8 justify-center rounded bg-muted px-1 py-0.5 font-mono text-[10px] font-bold text-muted-foreground">
+                          {t(position)}
+                        </small>
+                      )}
+                      <span className="truncate font-medium text-foreground">
+                        {player.name}
+                      </span>
                     </span>
                     <span className="match-stat">
                       {rating === null
@@ -91,16 +105,22 @@ export async function MatchLineups({
         ) : (
           <p className="empty-detail">{f("unavailable")}</p>
         )}
-      </div>
+      </Card>
     );
   }
 
   return (
     <section className="detail-section" aria-labelledby="match-lineups">
-      <h2 id="match-lineups">{t("lineups")}</h2>
-      {prediction?.lineup_status && (
-        <p className="match-chip">{t(prediction.lineup_status)}</p>
-      )}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="match-lineups" className="!mb-0">
+          {t("lineups")}
+        </h2>
+        {prediction?.lineup_status && (
+          <Pill tone="neutral" icon={<Users size={12} />}>
+            {t(prediction.lineup_status)}
+          </Pill>
+        )}
+      </div>
       <div className="match-grid">
         {teamLineup(match.home, prediction?.lineups.home)}
         {teamLineup(match.away, prediction?.lineups.away)}

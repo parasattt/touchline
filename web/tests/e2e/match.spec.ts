@@ -41,6 +41,28 @@ test("shows the exported forecast, recorded events and finished comparison", asy
   await expect(
     page.getByRole("region", { name: "Why this prediction" }),
   ).toContainText("Home defensive form");
+  const reliability = page.getByRole("region", {
+    name: "How reliable is this?",
+  });
+  await expect(reliability).toContainText("Top scoreline probabilities");
+
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(
+    breadcrumb.getByRole("link", { name: "Predictions" }),
+  ).toBeVisible();
+  await expect(
+    breadcrumb.getByRole("link", { name: "Premier League" }),
+  ).toBeVisible();
+
+  const stickyBar = page.getByRole("region", { name: "Match summary bar" });
+  await expect(stickyBar).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 950));
+  await expect(stickyBar).toBeVisible();
+  await expect(stickyBar).toContainText("Northbridge");
+  await expect(stickyBar).toContainText("Harbour");
+  await expect(stickyBar).toContainText("2–1");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(stickyBar).toHaveCount(0);
 
   await page.screenshot({
     path: testInfo.outputPath("match-desktop-dark.png"),
@@ -53,12 +75,20 @@ test("shows the exported forecast, recorded events and finished comparison", asy
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  const lightOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+  expect(lightOverflow).toBe(true);
   await page.screenshot({
     path: testInfo.outputPath("match-mobile-light.png"),
     fullPage: true,
   });
   await page.getByRole("button", { name: "Switch color theme" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
+  const darkOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+  expect(darkOverflow).toBe(true);
   await page.screenshot({
     path: testInfo.outputPath("match-mobile-dark.png"),
     fullPage: true,
@@ -68,6 +98,7 @@ test("shows the exported forecast, recorded events and finished comparison", asy
 test("uses the Kazakh forecast and unavailable labels", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/kk/matches/match-example-13");
   await expect(
     page.getByRole("region", { name: "Болжамның негізі" }),
@@ -76,6 +107,10 @@ test("uses the Kazakh forecast and unavailable labels", async ({ page }) => {
     page.getByRole("region", { name: "Күтілетін голдар" }),
   ).toContainText("Қолжетімсіз");
   await expect(page.locator("time").first()).toBeVisible();
+  const kkOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+  expect(kkOverflow).toBe(true);
   await page.getByRole("button", { name: "Түс режимін ауыстыру" }).click();
   expect(errors).toEqual([]);
 });
@@ -93,4 +128,10 @@ test("opens a scheduled match from the home-page preview", async ({ page }) => {
   await expect(
     page.getByRole("region", { name: "Prediction vs actual" }),
   ).toHaveCount(0);
+
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Predictions" })
+    .click();
+  await expect(page).toHaveURL(/\/en\/predictions$/);
 });
