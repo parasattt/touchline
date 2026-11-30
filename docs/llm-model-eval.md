@@ -147,7 +147,17 @@
     - **Freiburg vs RB Leipzig (`kk`, 55,183 ms):** Фрайбург бұл маусымда өз алаңында өте жинақы ойнап, орташа есеппен 2.4 ұпай еншілеп келеді. Ал РБ Лейпциг соңғы кездесулерде орташа 3.4 гол және 3.11 xG көрсеткішімен шабуылда аса қауіпті. Қос команданың қазіргі бабы тең дәрежеде болғандықтан, тартысты ойын 1:1 есебімен аяқталуы ықтимал.
     - **Freiburg vs RB Leipzig (`ru`, 52,905 ms):** Фрайбург демонстрирует отличную домашнюю форму, набирая в среднем 2.4 очка за игру на Европа-Парк Штадион. В то же время РБ Лейпциг забивает в среднем 3.4 гола за матч в последних пяти турах и превосходит хозяев по Elo-рейтингу. Напряженный поединок претендентов на топ-4 должен завершиться боевой ничьей 1:1.
 
-## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68` / `#66` / `#72`)
+## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `#68` / `#66` / `#72` / `#65`)
+
+### `[A19]` (#65) Compact Last-10 `recent_matches` per Club (`2026-11-30`)
+
+- **Token & cost delta (exact `gemini-3.5-flash-lite:countTokens`):**
+  - Anchor (`eng-premier-league:2026-27:everton:vs:liverpool`, `en`): `4,889` input tokens vs `4,190` on `#66` (**`+699` tokens** vs `+1,096` verbose-dict estimate; compact 8-column positional rows `["date","opp","venue","gf","ga","xg_f","xg_a","rest_d"]` with `recent_matches_cols` emitted once at top level).
+  - 30-match upcoming mean (`as_of=2026-11-29`): `4,896.8` (`en`, **`+699.4`** vs `#66`) / `5,329.8` single-call trilingual (min `5,119`, max `5,634`).
+  - Marginal USD cost in default single-call trilingual mode: **`+$0.027 / 1,000` predictions** (`$0.280` vs `$0.253` on `#72`).
+- **Live `eval_harness` verification (`as_of=2026-11-29`, 30 matches × `en`/`kk`/`ru` = 90 predictions, `gemini-3.5-flash-lite`, default single-call trilingual mode):**
+  - **`31` API calls**, **88/90 (`97.8%`) first-try valid** (**`en: 29/30`**, **`kk: 30/30`**, **`ru: 29/30`**), `2` retries cleanly repaired on 1st retry, **`2 / 0` domain violations**, **`0` fallbacks (`0.0%`)**, **`PASS`** on all selection gates.
+  - Latency **p50 `2,619 ms` / p95 `3,502 ms`**, mean tokens **`1,846 in / 238 out`** per prediction, est. **`$0.280 / 1,000`** predictions (`$0.840 / 1,000` matches).
 
 ### `[A25]` (#72) Single-Call Trilingual Generation (`en`/`kk`/`ru` in 1 Call vs 3 Calls) (`2026-11-30`)
 

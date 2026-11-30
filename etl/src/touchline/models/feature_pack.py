@@ -76,6 +76,46 @@ class PriorSeasonSummary:
     goals_against_avg: float
 
 
+RECENT_MATCHES_LIMIT = 10
+RECENT_MATCH_COLS: tuple[str, ...] = (
+    "date",
+    "opp",
+    "venue",
+    "gf",
+    "ga",
+    "xg_f",
+    "xg_a",
+    "rest_d",
+)
+
+
+@dataclass(frozen=True)
+class RecentLeagueMatch:
+    """Single strictly pre-match league result (last 10 per club) for grounded LLM context."""
+
+    match_date: str
+    opponent: str
+    venue: Literal["H", "A"]
+    goals_for: int
+    goals_against: int
+    xg_for: float | None
+    xg_against: float | None
+    rest_days: int | None
+
+    def to_compact_row(self) -> list[Any]:
+        """Compact 8-element positional row aligned with ``RECENT_MATCH_COLS``."""
+        return [
+            self.match_date,
+            self.opponent,
+            self.venue,
+            self.goals_for,
+            self.goals_against,
+            self.xg_for,
+            self.xg_against,
+            self.rest_days,
+        ]
+
+
 @dataclass(frozen=True)
 class TeamFeatureSummary:
     """Pre-match form, standings, Elo, rest, and availability summary for one side."""
@@ -104,6 +144,7 @@ class TeamFeatureSummary:
     coach_source: str | None = None
     recent_managerial_change: bool | None = None
     goal_timing_profile: ClubGoalTimingProfile | None = None
+    recent_matches: tuple[RecentLeagueMatch, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -261,12 +302,14 @@ class MatchFeaturePack:
         home_dict.pop("goal_timing_profile", None)
         if self.home.goal_timing_profile is not None:
             home_dict["goal_timing_profile"] = self.home.goal_timing_profile.to_prompt_dict()
+        home_dict["recent_matches"] = [m.to_compact_row() for m in self.home.recent_matches]
         away_dict = asdict(self.away)
         if self.away.prior_season_summary is None:
             away_dict.pop("prior_season_summary", None)
         away_dict.pop("goal_timing_profile", None)
         if self.away.goal_timing_profile is not None:
             away_dict["goal_timing_profile"] = self.away.goal_timing_profile.to_prompt_dict()
+        away_dict["recent_matches"] = [m.to_compact_row() for m in self.away.recent_matches]
         return {
             "match": {
                 "match_id": self.match_id,
@@ -277,6 +320,7 @@ class MatchFeaturePack:
                 "kickoff_utc": self.kickoff_utc,
                 "venue": self.venue,
             },
+            "recent_matches_cols": list(RECENT_MATCH_COLS),
             "home": home_dict,
             "away": away_dict,
             "head_to_head": asdict(self.head_to_head),
@@ -698,9 +742,15 @@ def _build_team_summary(
         """
         SELECT m.match_id, m.match_date, m.home_club_id, m.away_club_id,
                m.home_goals, m.away_goals,
+               COALESCE(opp_c.short_name, opp_c.canonical_name) AS opponent_name,
                mts_f.xg AS xg_for, mts_f.xg_source AS xg_src_f,
                mts_a.xg AS xg_ag, mts_a.xg_source AS xg_src_a
         FROM matches m
+        LEFT JOIN clubs opp_c
+          ON opp_c.club_id = CASE
+              WHEN m.home_club_id = ? THEN m.away_club_id
+              ELSE m.home_club_id
+          END
         LEFT JOIN match_team_stats mts_f
           ON mts_f.match_id = m.match_id AND mts_f.club_id = ?
         LEFT JOIN match_team_stats mts_a
@@ -714,7 +764,7 @@ def _build_team_summary(
           AND m.away_goals IS NOT NULL
         ORDER BY m.match_date DESC, m.kickoff_utc DESC
         """,
-        (club_id, club_id, competition_id, season_id, as_of_date, club_id, club_id),
+        (club_id, club_id, club_id, competition_id, season_id, as_of_date, club_id, club_id),
     ).fetchall()
 
     form_list: list[str] = []
@@ -724,6 +774,7 @@ def _build_team_summary(
     xg_a_vals: list[float] = []
     xg_sources: set[str] = set()
     split_pts: list[int] = []
+    recent_match_log: list[RecentLeagueMatch] = []
 
     for idx, r in enumerate(recent_rows):
         was_home = str(r["home_club_id"]) == club_id
@@ -732,15 +783,36 @@ def _build_team_summary(
         pts = 3 if gf > ga else (1 if gf == ga else 0)
         if was_home == is_home_fixture:
             split_pts.append(pts)
+        has_both_xg = r["xg_for"] is not None and r["xg_ag"] is not None
+        if idx < RECENT_MATCHES_LIMIT:
+            if r["xg_for"] is not None and r["xg_src_f"]:
+                xg_sources.add(str(r["xg_src_f"]))
+            if r["xg_ag"] is not None and r["xg_src_a"]:
+                xg_sources.add(str(r["xg_src_a"]))
+            inter_rest: int | None = None
+            if idx + 1 < len(recent_rows):
+                cur_m_dt = date.fromisoformat(str(r["match_date"]))
+                prev_m_dt = date.fromisoformat(str(recent_rows[idx + 1]["match_date"]))
+                inter_rest = max(0, (cur_m_dt - prev_m_dt).days)
+            opp_fallback = str(r["away_club_id"]) if was_home else str(r["home_club_id"])
+            opp_label = str(r["opponent_name"]) if r["opponent_name"] else opp_fallback
+            recent_match_log.append(
+                RecentLeagueMatch(
+                    match_date=str(r["match_date"]),
+                    opponent=opp_label,
+                    venue="H" if was_home else "A",
+                    goals_for=gf,
+                    goals_against=ga,
+                    xg_for=round(float(r["xg_for"]), 2) if has_both_xg else None,
+                    xg_against=round(float(r["xg_ag"]), 2) if has_both_xg else None,
+                    rest_days=inter_rest,
+                )
+            )
         if idx < 5:
             form_list.append("W" if gf > ga else ("D" if gf == ga else "L"))
             gf_vals.append(gf)
             ga_vals.append(ga)
-            if r["xg_for"] is not None and r["xg_ag"] is not None:
-                if r["xg_src_f"]:
-                    xg_sources.add(str(r["xg_src_f"]))
-                if r["xg_src_a"]:
-                    xg_sources.add(str(r["xg_src_a"]))
+            if has_both_xg:
                 xg_f_vals.append(float(r["xg_for"]))
                 xg_a_vals.append(float(r["xg_ag"]))
 
@@ -834,6 +906,7 @@ def _build_team_summary(
         coach_source=coach_source,
         recent_managerial_change=recent_managerial_change,
         goal_timing_profile=goal_timing_profile,
+        recent_matches=tuple(recent_match_log),
     )
 
 
