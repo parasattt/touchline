@@ -140,15 +140,36 @@ class MatchScenario:
     away_candidates: tuple[ScorerCandidate, ...]
     home_minute_buckets: tuple[float, float, float, float, float, float]
     away_minute_buckets: tuple[float, float, float, float, float, float]
+    unavailable_sides: tuple[Side, ...] = ()
 
     def verify_coherence(self) -> None:
-        """Raise ValueError if scenario events disagree with predicted score or minute bounds."""
+        """Raise ValueError if scenario events disagree with predicted score or minute bounds.
+
+        If a side has zero eligible player candidates (e.g., MW1 or newly promoted Tier-2
+        club without player history), that side is recorded in ``unavailable_sides`` and
+        MUST emit zero events rather than inventing players.
+        """
         h_expected, a_expected = self.predicted_score
         h_actual = sum(1 for e in self.events if e.team == "home")
         a_actual = sum(1 for e in self.events if e.team == "away")
-        if h_actual != h_expected or a_actual != a_expected:
+        if "home" in self.unavailable_sides:
+            if h_actual != 0:
+                raise ValueError(
+                    f"Unavailable home side must emit 0 scorer events (got {h_actual})"
+                )
+        elif h_actual != h_expected:
             raise ValueError(
-                f"Scenario goal counts ({h_actual}-{a_actual}) do not match "
+                f"Scenario home goal count ({h_actual}) does not match "
+                f"predicted score ({h_expected}-{a_expected})"
+            )
+        if "away" in self.unavailable_sides:
+            if a_actual != 0:
+                raise ValueError(
+                    f"Unavailable away side must emit 0 scorer events (got {a_actual})"
+                )
+        elif a_actual != a_expected:
+            raise ValueError(
+                f"Scenario away goal count ({a_actual}) does not match "
                 f"predicted score ({h_expected}-{a_expected})"
             )
         prev_key: tuple[int, int] = (-1, -1)
@@ -606,6 +627,7 @@ def allocate_match_scenario(
     used_minutes: set[int] = set()
     player_minutes: dict[str, list[int]] = defaultdict(list)
     events: list[PredictedGoalEvent] = []
+    unavailable_sides: list[Side] = []
 
     def _allocate_side(
         side: Side,
@@ -616,11 +638,14 @@ def allocate_match_scenario(
     ) -> None:
         if n_goals <= 0:
             return
+        if not cands:
+            # Never invent players on MW1 or for newly promoted clubs lacking appearance history
+            unavailable_sides.append(side)
+            return
         chosen = _select_map_scorers(cands, n_goals)
         if len(chosen) != n_goals:
-            raise ValueError(
-                f"Cannot allocate {n_goals} goals for {club_id}: no eligible scorer candidates."
-            )
+            unavailable_sides.append(side)
+            return
         drawn_by_cand: list[tuple[ScorerCandidate, int]] = []
         for cand in chosen:
             eff_min = _sample_goal_minute(
@@ -675,6 +700,7 @@ def allocate_match_scenario(
         away_candidates=tuple(away_candidates),
         home_minute_buckets=home_buckets,
         away_minute_buckets=away_buckets,
+        unavailable_sides=tuple(unavailable_sides),
     )
     scenario.verify_coherence()
     return scenario
