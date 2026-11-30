@@ -960,3 +960,210 @@ def test_recent_matches_last_10_leakage_null_xg_single_provider_and_cache_key(
             )
     finally:
         store.close()
+
+
+def test_attacker_recent_lines_leakage_compact_encoding_and_zero_invented_xg(
+    tmp_path: Path,
+) -> None:
+    """#67: top-5 attacker last-5 observable lines, leak exclusion, & starter deduplication."""
+    store = TouchlineStore(tmp_path / "attacker_l5.sqlite")
+    store.init_schema()
+    EntityReconciler(store).seed_canonical_clubs()
+
+    with store.transaction():
+        for i in range(7):
+            dt = (date(2026, 9, 10) + timedelta(days=7 * i)).isoformat()
+            store.upsert_match(
+                match_id=f"ars-h-{i}",
+                competition_id="eng-premier-league",
+                competition_type="league",
+                season_id="2026-27",
+                matchweek=i + 1,
+                kickoff_utc=f"{dt}T15:00:00Z",
+                match_date=dt,
+                status="FINISHED",
+                home_club_id="arsenal",
+                away_club_id="everton",
+                home_goals=2,
+                away_goals=0,
+                home_formation="4-3-3",
+                away_formation="4-4-2",
+            )
+        store.upsert_match(
+            match_id="eng-premier-league:2026-27:arsenal:vs:chelsea",
+            competition_id="eng-premier-league",
+            competition_type="league",
+            season_id="2026-27",
+            matchweek=13,
+            kickoff_utc="2026-11-29T16:30:00Z",
+            match_date="2026-11-29",
+            status="SCHEDULED",
+            home_club_id="arsenal",
+            away_club_id="chelsea",
+        )
+
+    apps: list[AppearanceRecord] = []
+    # Seed full Arsenal XI across 7 strictly pre-match dates + 1 future leak date ON as_of_date
+    squad = [
+        ("ars-gk", "Ars GK", "GK", 1),
+        ("ars-df1", "Ars DF1", "DF", 2),
+        ("ars-df2", "Ars DF2", "DF", 3),
+        ("ars-df3", "Ars DF3", "DF", 4),
+        ("ars-df4", "Ars DF4", "DF", 5),
+        ("ars-mf1", "Ars MF1", "MF", 6),
+        ("ars-mf2", "Ars MF2", "MF", 8),
+        ("ars-mf3", "Ars MF3", "MF", 10),
+        ("ars-lw", "Ars LW", "FW", 11),
+        ("ars-rw", "Ars RW", "FW", 7),
+        ("ars-st", "Ars Striker", "FW", 9),
+    ]
+    for i in range(7):
+        dt = (date(2026, 9, 10) + timedelta(days=7 * i)).isoformat()
+        mid = f"ars-h-{i}"
+        for pid, pname, pos, fp in squad:
+            # Give ars-rw only 2 appearances (< 5 handling!)
+            if pid == "ars-rw" and i < 5:
+                continue
+            apps.append(
+                AppearanceRecord(
+                    match_id=mid,
+                    match_date=dt,
+                    player_id=pid,
+                    player_name=pname,
+                    club_id="arsenal",
+                    position=pos,
+                    primary_position=pos,
+                    formation_place=fp,
+                    started=True,
+                    minutes_played=85 if pid == "ars-st" else 90,
+                    goals=1 if (pid == "ars-st" and i >= 4) else 0,
+                    assists=1 if (pid == "ars-lw" and i == 6) else 0,
+                    shots=4 if pid == "ars-st" else (2 if pos == "FW" else 1),
+                    shots_on_target=2 if pid == "ars-st" else (1 if pos == "FW" else 0),
+                    yellow_cards=0,
+                    red_cards=0,
+                    fouls_committed=1,
+                    fouls_suffered=1,
+                    saves=2 if pos == "GK" else 0,
+                    goals_conceded=0,
+                    team_goals_for=2,
+                    team_goals_against=0,
+                    season_id="2026-27",
+                )
+            )
+    # Bench impact forward (not a starter -> must retain position + form_rating in prompt!)
+    for i in range(4, 7):
+        dt = (date(2026, 9, 10) + timedelta(days=7 * i)).isoformat()
+        apps.append(
+            AppearanceRecord(
+                match_id=f"ars-h-{i}",
+                match_date=dt,
+                player_id="ars-sub-fw",
+                player_name="Ars Impact Sub",
+                club_id="arsenal",
+                position="FW",
+                primary_position="FW",
+                formation_place=None,
+                started=False,
+                minutes_played=28,
+                goals=1,
+                assists=0,
+                shots=3,
+                shots_on_target=2,
+                yellow_cards=0,
+                red_cards=0,
+                fouls_committed=0,
+                fouls_suffered=1,
+                saves=0,
+                goals_conceded=0,
+                team_goals_for=2,
+                team_goals_against=0,
+                season_id="2026-27",
+            )
+        )
+    # Future leak trap ON as_of_date -> MUST be strictly excluded from recent_lines!
+    apps.append(
+        AppearanceRecord(
+            match_id="ars-future-leak",
+            match_date="2026-11-29",
+            player_id="ars-st",
+            player_name="Ars Striker",
+            club_id="arsenal",
+            position="FW",
+            primary_position="FW",
+            formation_place=9,
+            started=True,
+            minutes_played=90,
+            goals=5,
+            assists=3,
+            shots=12,
+            shots_on_target=9,
+            yellow_cards=0,
+            red_cards=0,
+            fouls_committed=0,
+            fouls_suffered=0,
+            saves=0,
+            goals_conceded=0,
+            team_goals_for=5,
+            team_goals_against=0,
+            season_id="2026-27",
+        )
+    )
+
+    pred = MatchPrediction(
+        home_club_id="arsenal",
+        away_club_id="chelsea",
+        probabilities=OutcomeProbs(0.55, 0.25, 0.20),
+        home_xg=1.9,
+        away_xg=0.9,
+        predicted_score=(2, 1),
+        top_scorelines=(((2, 1), 0.13), ((1, 0), 0.11)),
+        score_grid=((0.0,),),
+        rho=-0.04,
+        model_name="touchline_hybrid_dc",
+        xg_source_used=None,
+        dc_weight_used=0.65,
+        xg_weight_used=0.0,
+    )
+    try:
+        ratings = compute_form_ratings(apps, as_of_date="2026-11-29", current_season="2026-27")
+        pack = build_match_feature_pack(
+            store,
+            match_id="eng-premier-league:2026-27:arsenal:vs:chelsea",
+            baseline_prediction=pred,
+            all_appearances=apps,
+            form_ratings=ratings,
+            goal_timings=[],
+            as_of_date="2026-11-29",
+        )
+        prompt = pack.to_llm_prompt_dict()
+        assert prompt["attacker_l5_cols"] == ["min", "g", "a", "sh", "sot"]
+        home_cands = prompt["top_scorer_candidates"]["home"]
+        assert len(home_cands) == 5
+
+        by_id = {c["player_id"]: c for c in home_cands}
+        assert "ars-st" in by_id
+        st = by_id["ars-st"]
+        # 5 newest lines strictly before 2026-11-29 (3 goals total; 5-goal leak excluded!)
+        assert len(st["l5"]) == 5
+        assert st["l5_sum"] == [425, 3, 0, 20, 10]
+        assert all(row[1] <= 1 for row in st["l5"])
+        # Starter deduplication: position/form_rating already in lineups -> omitted here!
+        assert st["is_starter"] is True
+        assert "position" not in st
+        assert "form_rating" not in st
+        # Never invent player xG/xA placeholders!
+        import json as _json
+
+        serialized = _json.dumps(home_cands)
+        assert '"xg"' not in serialized and '"xa"' not in serialized
+
+        # Fewer-than-5 appearances handled cleanly without zero-padding
+        if "ars-rw" in by_id:
+            assert len(by_id["ars-rw"]["l5"]) == 2
+        if "ars-sub-fw" in by_id:
+            assert by_id["ars-sub-fw"]["is_starter"] is False
+            assert by_id["ars-sub-fw"]["position"] == "FW"
+            assert len(by_id["ars-sub-fw"]["l5"]) == 3
+    finally:
+        store.close()

@@ -114,6 +114,26 @@ class ClubGoalTimingProfile:
 
 
 @dataclass(frozen=True)
+class PlayerRecentAppearanceLine:
+    """Compact observable last-5 league appearance line (strictly ``match_date < as_of_date``)."""
+
+    match_date: str
+    minutes: int
+    goals: int
+    assists: int
+    shots: int
+    shots_on_target: int
+
+    def to_compact_row(self) -> list[int]:
+        """Compact 5-int row aligned with ``ATTACKER_LINE_COLS`` (zero invented xG/xA)."""
+        return [self.minutes, self.goals, self.assists, self.shots, self.shots_on_target]
+
+
+ATTACKER_RECENT_LINES_LIMIT = 5
+ATTACKER_LINE_COLS: tuple[str, ...] = ("min", "g", "a", "sh", "sot")
+
+
+@dataclass(frozen=True)
 class ScorerCandidate:
     """Player candidate with expected goal share, active minute window, and anytime prob."""
 
@@ -132,6 +152,7 @@ class ScorerCandidate:
     expected_goal_share: float
     expected_goals: float
     anytime_goal_prob: float
+    recent_lines: tuple[PlayerRecentAppearanceLine, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -574,6 +595,17 @@ def build_scorer_candidates(
         if pos == "GK":
             raw_weight *= 0.01
 
+        recent_lines = tuple(
+            PlayerRecentAppearanceLine(
+                match_date=r.match_date,
+                minutes=r.minutes_played,
+                goals=r.goals,
+                assists=r.assists,
+                shots=r.shots,
+                shots_on_target=r.shots_on_target,
+            )
+            for r in played_newest[:ATTACKER_RECENT_LINES_LIMIT]
+        )
         placeholder = ScorerCandidate(
             player_id=pid,
             player_name=pname,
@@ -590,6 +622,7 @@ def build_scorer_candidates(
             expected_goal_share=0.0,
             expected_goals=0.0,
             anytime_goal_prob=0.0,
+            recent_lines=recent_lines,
         )
         raw_entries.append((placeholder, max(1e-6, raw_weight)))
 
@@ -617,6 +650,7 @@ def build_scorer_candidates(
                 expected_goal_share=round(share, 4),
                 expected_goals=round(lam_p, 4),
                 anytime_goal_prob=round(max(0.0, min(1.0, anytime)), 4),
+                recent_lines=cand.recent_lines,
             )
         )
 
