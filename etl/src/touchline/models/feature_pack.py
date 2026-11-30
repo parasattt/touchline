@@ -21,8 +21,13 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
-from touchline.config import COMPETITIONS_BY_ID, TOP5_COMPETITIONS, previous_season_id
-from touchline.db.store import TouchlineStore
+from touchline.config import (
+    COMPETITIONS_BY_ID,
+    TOP5_COMPETITIONS,
+    previous_season_id,
+    season_to_start_year,
+)
+from touchline.db.store import TouchlineStore, normalize_coach_name
 from touchline.models.confidence import (
     classify_confidence_tier,
     compute_scoreline_entropy,
@@ -91,6 +96,11 @@ class TeamFeatureSummary:
     coach_name: str | None
     absences: tuple[TeamAbsenceNote, ...]
     prior_season_summary: PriorSeasonSummary | None = None
+    coach_start_date: str | None = None
+    coach_tenure_days: int | None = None
+    coach_matches_in_charge: int | None = None
+    coach_source: str | None = None
+    recent_managerial_change: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -480,6 +490,176 @@ def _latest_elo_before(store: TouchlineStore, *, club_id: str, as_of_date: str) 
     return round(float(row["elo"]), 1) if row is not None else None
 
 
+def _resolve_active_coach_tenure(
+    store: TouchlineStore,
+    *,
+    club_id: str,
+    competition_id: str,
+    season_id: str,
+    as_of_date: str,
+) -> tuple[str | None, str | None, int | None, int | None, str | None, bool | None]:
+    """Return ``(name, start_date, tenure_days, matches_in_charge, source, recent_change)``.
+
+    Enforces strict data hygiene:
+    - Prefers live ``football_data_org`` rows over historical Transfermarkt snapshots.
+    - When ``football_data_org`` omits ``contract.start`` for a continuing manager, carries
+      forward the verified ``start_date`` from a matching-name row for the same club.
+    - Never emits stale pre-2025/26 Transfermarkt rows (relegated clubs or managers who
+      subsequently moved to another club) as active managers.
+    - Sets ``recent_managerial_change`` ONLY when live ``football_data_org`` is active and
+      tenure/handover evidence is verified; otherwise emits ``None`` (never guesses).
+    """
+    rows = store.conn.execute(
+        """
+        SELECT coach_id, name, start_date, end_date, source, updated_at
+        FROM coaches
+        WHERE club_id = ? AND end_date IS NULL
+        ORDER BY CASE WHEN source = 'football_data_org' THEN 0 ELSE 1 END, updated_at DESC
+        """,
+        (club_id,),
+    ).fetchall()
+    if not rows:
+        return None, None, None, None, None, None
+
+    primary = rows[0]
+    coach_name = str(primary["name"]).strip()
+    coach_source = str(primary["source"])
+    start_date: str | None = (
+        str(primary["start_date"])[:10] if primary["start_date"] is not None else None
+    )
+    norm_name = normalize_coach_name(coach_name)
+
+    if coach_source == "football_data_org":
+        # Carry forward verified start_date from a same-club matching-name historical row
+        if start_date is None:
+            hist_match = store.conn.execute(
+                """
+                SELECT name, start_date
+                FROM coaches
+                WHERE club_id = ? AND start_date IS NOT NULL
+                ORDER BY updated_at DESC
+                """,
+                (club_id,),
+            ).fetchall()
+            for hm in hist_match:
+                if normalize_coach_name(str(hm["name"])) == norm_name:
+                    start_date = str(hm["start_date"])[:10]
+                    break
+    else:
+        # Historical fallback: suppress managers who moved to another club (live or newer start)
+        other_active = store.conn.execute(
+            """
+            SELECT club_id, name, start_date, source
+            FROM coaches
+            WHERE club_id != ? AND end_date IS NULL
+            """,
+            (club_id,),
+        ).fetchall()
+        for other in other_active:
+            if normalize_coach_name(str(other["name"])) != norm_name:
+                continue
+            other_src = str(other["source"])
+            other_start = str(other["start_date"])[:10] if other["start_date"] is not None else ""
+            if other_src == "football_data_org" or (
+                other_start and other_start > (start_date or "")
+            ):
+                return None, None, None, None, None, None
+
+        # Suppress stale Transfermarkt rows if club did NOT play Tier 1 in prev season
+        cur_start_yr = season_to_start_year(season_id)
+        prev_season = f"{cur_start_yr - 1}-{str(cur_start_yr)[-2:]}"
+        prev_t1_row = store.conn.execute(
+            """
+            SELECT COUNT(*) AS n
+            FROM matches m
+            JOIN competitions c ON c.competition_id = m.competition_id
+            WHERE m.season_id = ?
+              AND c.tier = 1
+              AND m.status = 'FINISHED'
+              AND (m.home_club_id = ? OR m.away_club_id = ?)
+            """,
+            (prev_season, club_id, club_id),
+        ).fetchone()
+        has_any_prev = store.conn.execute(
+            "SELECT COUNT(*) AS n FROM matches WHERE season_id = ?",
+            (prev_season,),
+        ).fetchone()
+        if (
+            has_any_prev is not None
+            and int(has_any_prev["n"]) > 0
+            and (prev_t1_row is None or int(prev_t1_row["n"]) == 0)
+            and (start_date is None or start_date < f"{cur_start_yr - 1}-07-01")
+        ):
+            return None, None, None, None, None, None
+
+    tenure_days: int | None = None
+    matches_in_charge: int | None = None
+    if start_date is not None:
+        try:
+            s_dt = date.fromisoformat(start_date)
+            a_dt = date.fromisoformat(as_of_date)
+            if s_dt <= a_dt:
+                tenure_days = (a_dt - s_dt).days
+                m_row = store.conn.execute(
+                    """
+                    SELECT COUNT(*) AS n
+                    FROM matches
+                    WHERE competition_id = ?
+                      AND season_id = ?
+                      AND status = 'FINISHED'
+                      AND match_date >= ?
+                      AND match_date < ?
+                      AND (home_club_id = ? OR away_club_id = ?)
+                    """,
+                    (competition_id, season_id, start_date, as_of_date, club_id, club_id),
+                ).fetchone()
+                matches_in_charge = int(m_row["n"]) if m_row is not None else 0
+        except ValueError:
+            start_date = None
+
+    recent_change: bool | None = None
+    if coach_source == "football_data_org":
+        season_start = f"{season_to_start_year(season_id)}-07-01"
+        closed_live = store.conn.execute(
+            """
+            SELECT name, end_date
+            FROM coaches
+            WHERE club_id = ?
+              AND source = 'football_data_org'
+              AND end_date IS NOT NULL
+              AND end_date >= ?
+              AND end_date <= ?
+            """,
+            (club_id, season_start, as_of_date),
+        ).fetchall()
+        in_season_handover = any(
+            normalize_coach_name(str(r["name"])) != norm_name for r in closed_live
+        )
+        if tenure_days is not None:
+            recent_change = bool(
+                tenure_days <= 60
+                or (
+                    matches_in_charge is not None
+                    and matches_in_charge <= 5
+                    and (
+                        in_season_handover
+                        or (start_date is not None and start_date >= season_start)
+                    )
+                )
+            )
+        elif in_season_handover:
+            recent_change = True
+
+    return (
+        coach_name,
+        start_date,
+        tenure_days,
+        matches_in_charge,
+        coach_source,
+        recent_change,
+    )
+
+
 def _build_team_summary(
     store: TouchlineStore,
     *,
@@ -563,16 +743,20 @@ def _build_team_summary(
         cur_dt = date.fromisoformat(match_date)
         rest_days = max(0, (cur_dt - last_dt).days)
 
-    coach_row = store.conn.execute(
-        """
-        SELECT name FROM coaches
-        WHERE club_id = ? AND end_date IS NULL
-        ORDER BY CASE WHEN source = 'football_data_org' THEN 0 ELSE 1 END, updated_at DESC
-        LIMIT 1
-        """,
-        (club_id,),
-    ).fetchone()
-    coach_name = str(coach_row["name"]) if coach_row else None
+    (
+        coach_name,
+        coach_start_date,
+        coach_tenure_days,
+        coach_matches_in_charge,
+        coach_source,
+        recent_managerial_change,
+    ) = _resolve_active_coach_tenure(
+        store,
+        club_id=club_id,
+        competition_id=competition_id,
+        season_id=season_id,
+        as_of_date=as_of_date,
+    )
 
     inj_rows = store.conn.execute(
         """
@@ -625,6 +809,11 @@ def _build_team_summary(
         coach_name=coach_name,
         absences=absence_notes,
         prior_season_summary=prior_summary,
+        coach_start_date=coach_start_date,
+        coach_tenure_days=coach_tenure_days,
+        coach_matches_in_charge=coach_matches_in_charge,
+        coach_source=coach_source,
+        recent_managerial_change=recent_managerial_change,
     )
 
 

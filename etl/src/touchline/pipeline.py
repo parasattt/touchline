@@ -228,6 +228,7 @@ def ingest_football_data_org(
     adapter: FootballDataOrgAdapter,
     *,
     season_id: str = CURRENT_SEASON,
+    as_of_date: str | None = None,
 ) -> int:
     """Ingest official 2026/27 clubs, coaches, and fixtures when FOOTBALL_DATA_ORG_KEY is set."""
     if not adapter.is_configured:
@@ -267,6 +268,8 @@ def ingest_football_data_org(
                         start_date=c.coach_start_date,
                         end_date=None,
                         source="football_data_org",
+                        close_previous_active=True,
+                        transition_date=as_of_date,
                     )
 
         fixtures = adapter.fetch_fixtures(comp.competition_id, season_id)
@@ -607,8 +610,16 @@ def ingest_transfermarkt_coaches(
     adapter: TransfermarktHistoricalAdapter,
 ) -> int:
     """Supplement historical <=2025/26 coaches (never overwrites live 2026/27 coaches)."""
+    from touchline.db.store import normalize_coach_name
+
     records = adapter.fetch_latest_historical_coaches()
     inserted = 0
+    live_rows = store.conn.execute(
+        "SELECT club_id, name FROM coaches WHERE source = 'football_data_org' AND end_date IS NULL"
+    ).fetchall()
+    live_clubs = {str(r["club_id"]) for r in live_rows}
+    live_names = {normalize_coach_name(str(r["name"])) for r in live_rows}
+
     with store.transaction():
         for rec in records:
             cid = reconciler.resolve_club_id(
@@ -618,13 +629,10 @@ def ingest_transfermarkt_coaches(
                 persist_mapping=False,
                 context="transfermarkt_coaches",
             )
-            if not cid:
+            if not cid or cid in live_clubs:
                 continue
-            existing_live = store.conn.execute(
-                "SELECT 1 FROM coaches WHERE club_id = ? AND source = 'football_data_org'",
-                (cid,),
-            ).fetchone()
-            if existing_live:
+            if normalize_coach_name(rec.coach_name) in live_names:
+                # Manager has already moved to another club in live 2026/27 data
                 continue
             store.upsert_coach(
                 coach_id=f"tm-{cid}-{rec.coach_name.lower().replace(' ', '-')}",
@@ -676,7 +684,9 @@ def run_phase1_pipeline(
         ingest_openfootball_schedules(store, reconciler, openfb, seasons=(CURRENT_SEASON,))
 
         # 3. Official football-data.org v4 schedules, venues, coaches (when key is set)
-        ingest_football_data_org(store, reconciler, fdorg, season_id=CURRENT_SEASON)
+        ingest_football_data_org(
+            store, reconciler, fdorg, season_id=CURRENT_SEASON, as_of_date=as_of_date
+        )
 
         # 4. Option 2 Primary: ESPN schedules, lineups, formations, player appearances, real events
         ingest_espn(

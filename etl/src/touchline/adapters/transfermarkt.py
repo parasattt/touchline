@@ -77,10 +77,15 @@ class TransfermarktHistoricalAdapter:
                 if cname and mname:
                     history.setdefault((cid, cname), []).append((dt, mname))
 
-        records: list[HistoricalCoachRecord] = []
+        raw_records: list[HistoricalCoachRecord] = []
         for (cid, cname), pairs in history.items():
             pairs.sort(key=lambda x: x[0])
             last_date, latest_mgr = pairs[-1]
+            # Only consider clubs actively coached in the 2025/26 top-flight window;
+            # prevents relegated 2023/24 or 2024/25 clubs (e.g. Frosinone, Venezia)
+            # from masquerading as active 2026/27 managers.
+            if last_date < "2026-01-01":
+                continue
             # Walk backward to find continuous tenure start within window
             first_date = last_date
             for dt, mgr in reversed(pairs):
@@ -88,7 +93,7 @@ class TransfermarktHistoricalAdapter:
                     first_date = dt
                 else:
                     break
-            records.append(
+            raw_records.append(
                 HistoricalCoachRecord(
                     competition_id=cid,
                     club_name=cname,
@@ -97,4 +102,15 @@ class TransfermarktHistoricalAdapter:
                     first_seen_date=first_date,
                 )
             )
-        return records
+
+        # Deduplicate managers who moved across clubs: keep ONLY their most recent club
+        by_manager: dict[str, HistoricalCoachRecord] = {}
+        for rec in raw_records:
+            key = " ".join(rec.coach_name.lower().split())
+            prev = by_manager.get(key)
+            if prev is None or (rec.last_seen_date, rec.first_seen_date) > (
+                prev.last_seen_date,
+                prev.first_seen_date,
+            ):
+                by_manager[key] = rec
+        return sorted(by_manager.values(), key=lambda r: (r.competition_id, r.club_name))
