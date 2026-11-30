@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -10,6 +11,14 @@ from pathlib import Path
 from typing import Any
 
 from touchline.config import ALL_COMPETITIONS, CURRENT_SEASON, ELO_WARMUP_SEASONS
+
+
+def normalize_coach_name(name: str) -> str:
+    """Normalize a manager name for accent- and case-insensitive matching."""
+    decomposed = unicodedata.normalize("NFKD", name)
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return " ".join(ascii_only.lower().split())
+
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
@@ -606,8 +615,67 @@ class TouchlineStore:
         start_date: str | None,
         end_date: str | None,
         source: str,
+        close_previous_active: bool = False,
+        transition_date: str | None = None,
     ) -> None:
         now = datetime.now(UTC).isoformat()
+        eff_transition = transition_date or now[:10]
+        eff_start = start_date
+        norm_incoming = normalize_coach_name(name)
+
+        if end_date is None and close_previous_active:
+            active_rows = self._conn.execute(
+                """
+                SELECT coach_id, name, start_date, source
+                FROM coaches
+                WHERE club_id = ? AND end_date IS NULL
+                """,
+                (club_id,),
+            ).fetchall()
+            had_different_live_coach = False
+            for row in active_rows:
+                old_id = str(row["coach_id"])
+                if old_id == coach_id:
+                    continue
+                old_norm = normalize_coach_name(str(row["name"]))
+                old_src = str(row["source"])
+                old_start = str(row["start_date"]) if row["start_date"] is not None else None
+                if old_norm == norm_incoming:
+                    # Same manager promoted from historical snapshot to live source:
+                    # carry forward verified start_date and drop duplicate non-live row.
+                    if eff_start is None and old_start is not None:
+                        eff_start = old_start
+                    if old_src != source:
+                        self._conn.execute("DELETE FROM coaches WHERE coach_id = ?", (old_id,))
+                else:
+                    # Genuine managerial change at this club: close outgoing active row
+                    if old_src == source:
+                        had_different_live_coach = True
+                    self._conn.execute(
+                        "UPDATE coaches SET end_date = ?, updated_at = ? WHERE coach_id = ?",
+                        (eff_transition, now, old_id),
+                    )
+            if eff_start is None and had_different_live_coach:
+                # Live sync observed a mid-season manager handover; stamp transition date
+                eff_start = eff_transition
+
+            # Close stale active rows for the SAME manager at any OTHER club so a moved
+            # manager never appears simultaneously active at two clubs.
+            other_rows = self._conn.execute(
+                """
+                SELECT coach_id, name, source
+                FROM coaches
+                WHERE club_id != ? AND end_date IS NULL
+                """,
+                (club_id,),
+            ).fetchall()
+            for o_row in other_rows:
+                if normalize_coach_name(str(o_row["name"])) == norm_incoming:
+                    self._conn.execute(
+                        "UPDATE coaches SET end_date = ?, updated_at = ? WHERE coach_id = ?",
+                        (eff_transition, now, str(o_row["coach_id"])),
+                    )
+
         self._conn.execute(
             """
             INSERT INTO coaches (coach_id, club_id, name, nationality, start_date, end_date, source, updated_at)
@@ -619,7 +687,7 @@ class TouchlineStore:
                 end_date = excluded.end_date,
                 updated_at = excluded.updated_at
             """,
-            (coach_id, club_id, name, nationality, start_date, end_date, source, now),
+            (coach_id, club_id, name, nationality, eff_start, end_date, source, now),
         )
 
     def upsert_injury(
