@@ -4,6 +4,18 @@ import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { createExportStore, readAvailableExport } from "@/lib/data/server";
+import { pageMetadata } from "@/lib/seo";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  const t = await getTranslations({ locale, namespace: "Accuracy" });
+  return pageMetadata(locale, "/accuracy", t("title"), t("description"));
+}
 
 export default async function AccuracyPage({
   params,

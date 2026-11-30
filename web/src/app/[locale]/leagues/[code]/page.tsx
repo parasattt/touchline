@@ -23,6 +23,18 @@ import {
 } from "@/lib/data/server";
 import { calculateStandings } from "@/lib/league-standings";
 import { leagueStyleVars, leagueThemes } from "@/lib/league-theme";
+import { pageMetadata } from "@/lib/seo";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string; code: string }>;
+}) {
+  const { locale, code } = await params;
+  if (!hasLocale(routing.locales, locale) || !isLeagueCode(code)) notFound();
+  const t = await getTranslations({ locale, namespace: "Leagues" });
+  return pageMetadata(locale, `/leagues/${code}`, t(code));
+}
 
 export default async function LeaguePage({
   params,
