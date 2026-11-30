@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
-from touchline.config import COMPETITIONS_BY_ID
+from touchline.config import COMPETITIONS_BY_ID, TOP5_COMPETITIONS, previous_season_id
 from touchline.db.store import TouchlineStore
 from touchline.models.confidence import (
     classify_confidence_tier,
@@ -56,6 +56,20 @@ class TeamAbsenceNote:
 
 
 @dataclass(frozen=True)
+class PriorSeasonSummary:
+    """Tier-tagged prior-season context emitted ONLY early in a season (``played < 10``)."""
+
+    season_id: str
+    competition_code: str
+    tier: int  # 1 = Top-5 top flight, 2 = second tier
+    promoted: bool  # True when promoted from lower tier into current Tier-1 competition
+    played: int
+    ppg: float
+    goals_for_avg: float
+    goals_against_avg: float
+
+
+@dataclass(frozen=True)
 class TeamFeatureSummary:
     """Pre-match form, standings, Elo, rest, and availability summary for one side."""
 
@@ -76,11 +90,12 @@ class TeamFeatureSummary:
     rest_days: int | None
     coach_name: str | None
     absences: tuple[TeamAbsenceNote, ...]
+    prior_season_summary: PriorSeasonSummary | None = None
 
 
 @dataclass(frozen=True)
 class HeadToHeadSummary:
-    """Recent league head-to-head record strictly before ``as_of_date``."""
+    """Recent league head-to-head record within the recency window before ``as_of_date``."""
 
     meetings_count: int
     home_club_wins: int
@@ -88,6 +103,7 @@ class HeadToHeadSummary:
     away_club_wins: int
     last_meeting_date: str | None
     last_meeting_score: str | None
+    last_meeting_season: str | None = None
 
 
 @dataclass(frozen=True)
@@ -226,6 +242,12 @@ class MatchFeaturePack:
 
     def to_llm_prompt_dict(self) -> dict[str, Any]:
         """Serialize strictly grounded facts for Phase 3 LLM prompt generation (zero odds)."""
+        home_dict = asdict(self.home)
+        if self.home.prior_season_summary is None:
+            home_dict.pop("prior_season_summary", None)
+        away_dict = asdict(self.away)
+        if self.away.prior_season_summary is None:
+            away_dict.pop("prior_season_summary", None)
         return {
             "match": {
                 "match_id": self.match_id,
@@ -236,8 +258,8 @@ class MatchFeaturePack:
                 "kickoff_utc": self.kickoff_utc,
                 "venue": self.venue,
             },
-            "home": asdict(self.home),
-            "away": asdict(self.away),
+            "home": home_dict,
+            "away": away_dict,
             "head_to_head": asdict(self.head_to_head),
             "baseline": self.baseline,
             "lineup_status": self.lineup_status,
@@ -281,6 +303,117 @@ def compute_inputs_hash(payload: dict[str, Any]) -> str:
     """Compute stable SHA-256 hex digest of a feature pack payload for cache keying."""
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+EARLY_SEASON_PRIOR_SUMMARY_MAX_PLAYED = 10
+H2H_RECENCY_WINDOW_YEARS = 5
+
+
+def resolve_player_history_seasons(
+    store: TouchlineStore,
+    *,
+    season_id: str,
+    as_of_date: str,
+    min_current_matches: int = 5,
+) -> tuple[str, ...]:
+    """Return season IDs for player appearances & goal timings, adding prior season early on.
+
+    When Top-5 clubs have completed fewer than ``min_current_matches`` league matches on
+    average before ``as_of_date`` (MW1–MW4), includes ``previous_season_id(season_id)`` so
+    returning clubs retain Probable XI, Form Rating, and goal-timing continuity.
+    Once the current season reaches ``min_current_matches`` rounds, returns ``(season_id,)``.
+    """
+    comp_ids = tuple(c.competition_id for c in TOP5_COMPETITIONS)
+    placeholders = ",".join("?" for _ in comp_ids)
+    row = store.conn.execute(
+        f"""
+        SELECT COUNT(*) AS n_matches
+        FROM matches
+        WHERE competition_id IN ({placeholders})
+          AND season_id = ?
+          AND status = 'FINISHED'
+          AND match_date < ?
+          AND home_goals IS NOT NULL
+          AND away_goals IS NOT NULL
+        """,
+        (*comp_ids, season_id, as_of_date),
+    ).fetchone()
+    finished_matches = int(row["n_matches"]) if row else 0
+    # 96 clubs => ~48 matches per matchweek across Top-5 leagues
+    avg_club_played = (2.0 * finished_matches) / 96.0
+    if avg_club_played < float(min_current_matches):
+        return (previous_season_id(season_id), season_id)
+    return (season_id,)
+
+
+def _build_prior_season_summary(
+    store: TouchlineStore,
+    *,
+    club_id: str,
+    current_competition_id: str,
+    current_season_id: str,
+    as_of_date: str,
+) -> PriorSeasonSummary | None:
+    """Summarize the club's immediately preceding season strictly before ``as_of_date``.
+
+    Never blends Tier-2 promoted goals into current-season Tier-1 stats; tags ``tier``
+    and ``promoted`` explicitly so the LLM understands the level of prior-season form.
+    """
+    prev_season = previous_season_id(current_season_id)
+    rows = store.conn.execute(
+        """
+        SELECT competition_id, home_club_id, away_club_id, home_goals, away_goals
+        FROM matches
+        WHERE season_id = ?
+          AND status = 'FINISHED'
+          AND match_date < ?
+          AND (home_club_id = ? OR away_club_id = ?)
+          AND home_goals IS NOT NULL
+          AND away_goals IS NOT NULL
+        """,
+        (prev_season, as_of_date, club_id, club_id),
+    ).fetchall()
+    if not rows:
+        return None
+
+    by_comp: dict[str, list[Any]] = defaultdict(list)
+    for r in rows:
+        cid = str(r["competition_id"])
+        if cid in COMPETITIONS_BY_ID:
+            by_comp[cid].append(r)
+    if not by_comp:
+        return None
+
+    primary_cid, comp_rows = max(by_comp.items(), key=lambda kv: (len(kv[1]), kv[0]))
+    comp_cfg = COMPETITIONS_BY_ID[primary_cid]
+    cur_cfg = COMPETITIONS_BY_ID.get(current_competition_id)
+    cur_tier = cur_cfg.tier if cur_cfg is not None else 1
+
+    played = len(comp_rows)
+    pts = 0
+    gf_tot = 0
+    ga_tot = 0
+    for r in comp_rows:
+        was_home = str(r["home_club_id"]) == club_id
+        gf = int(r["home_goals"]) if was_home else int(r["away_goals"])
+        ga = int(r["away_goals"]) if was_home else int(r["home_goals"])
+        gf_tot += gf
+        ga_tot += ga
+        if gf > ga:
+            pts += 3
+        elif gf == ga:
+            pts += 1
+
+    return PriorSeasonSummary(
+        season_id=prev_season,
+        competition_code=comp_cfg.code,
+        tier=comp_cfg.tier,
+        promoted=comp_cfg.tier > cur_tier,
+        played=played,
+        ppg=round(pts / played, 2),
+        goals_for_avg=round(gf_tot / played, 2),
+        goals_against_avg=round(ga_tot / played, 2),
+    )
 
 
 def _compute_standings_as_of(
@@ -461,6 +594,18 @@ def _build_team_summary(
         for r in inj_rows
     )
 
+    prior_summary = (
+        _build_prior_season_summary(
+            store,
+            club_id=club_id,
+            current_competition_id=competition_id,
+            current_season_id=season_id,
+            as_of_date=as_of_date,
+        )
+        if played < EARLY_SEASON_PRIOR_SUMMARY_MAX_PLAYED
+        else None
+    )
+
     return TeamFeatureSummary(
         club_id=club_id,
         club_name=cname,
@@ -479,6 +624,7 @@ def _build_team_summary(
         rest_days=rest_days,
         coach_name=coach_name,
         absences=absence_notes,
+        prior_season_summary=prior_summary,
     )
 
 
@@ -488,12 +634,18 @@ def _build_h2h_summary(
     home_club_id: str,
     away_club_id: str,
     as_of_date: str,
+    max_age_years: int = H2H_RECENCY_WINDOW_YEARS,
 ) -> HeadToHeadSummary:
+    as_of_dt = date.fromisoformat(as_of_date)
+    cutoff_date = date(
+        as_of_dt.year - max_age_years, as_of_dt.month, min(as_of_dt.day, 28)
+    ).isoformat()
     rows = store.conn.execute(
         """
-        SELECT match_date, home_club_id, away_club_id, home_goals, away_goals
+        SELECT match_date, season_id, home_club_id, away_club_id, home_goals, away_goals
         FROM matches
         WHERE status = 'FINISHED'
+          AND match_date >= ?
           AND match_date < ?
           AND home_goals IS NOT NULL
           AND away_goals IS NOT NULL
@@ -504,10 +656,10 @@ def _build_h2h_summary(
         ORDER BY match_date DESC
         LIMIT 5
         """,
-        (as_of_date, home_club_id, away_club_id, away_club_id, home_club_id),
+        (cutoff_date, as_of_date, home_club_id, away_club_id, away_club_id, home_club_id),
     ).fetchall()
     if not rows:
-        return HeadToHeadSummary(0, 0, 0, 0, None, None)
+        return HeadToHeadSummary(0, 0, 0, 0, None, None, None)
 
     h_wins = 0
     draws = 0
@@ -532,6 +684,7 @@ def _build_h2h_summary(
         away_club_wins=a_wins,
         last_meeting_date=str(latest["match_date"]),
         last_meeting_score=last_score,
+        last_meeting_season=str(latest["season_id"]) if latest["season_id"] else None,
     )
 
 
@@ -767,6 +920,7 @@ def build_match_feature_pack(
             absences=home_abs,
             form_ratings=form_ratings,
             as_of_date=eff_as_of,
+            current_season=season_id,
         )
     if away_lineup is None:
         away_lineup = build_probable_xi(
@@ -776,6 +930,7 @@ def build_match_feature_pack(
             absences=away_abs,
             form_ratings=form_ratings,
             as_of_date=eff_as_of,
+            current_season=season_id,
         )
 
     lineup_status: LineupStatus | None
@@ -867,6 +1022,10 @@ def build_match_feature_pack(
         gaps.append("lineups")
     if home_sum.played == 0 or away_sum.played == 0:
         gaps.append("historical_form")
+    if home_sum.league_position is None or away_sum.league_position is None:
+        gaps.append("standings")
+    if scenario.unavailable_sides or not any(g.match_date < eff_as_of for g in goal_timings):
+        gaps.append("events")
 
     # Assemble deterministic inputs_hash over stable pre-match facts (excluding volatile fields)
     refresh_window = compute_refresh_window(str(m_row["kickoff_utc"]), now_utc=now_utc)

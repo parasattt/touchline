@@ -173,3 +173,71 @@ def test_probable_xi_returns_none_instead_of_inventing_players() -> None:
         as_of_date="2026-11-01",
     )
     assert lineup is None
+
+
+def test_prior_season_carryover_decays_cleanly_at_mw1_and_mw2() -> None:
+    """Returning clubs reuse decayed prior-season appearances at MW1; current season dominates."""
+    prev_hist, prev_apps = _build_club_dataset()
+    # Tag dataset as prior season 2025-26 (ending May 2026)
+    tagged_hist = [
+        ClubMatchHistory(
+            match_id=f"prev-{m.match_id}",
+            match_date=(date(2026, 4, 1) + timedelta(days=7 * i)).isoformat(),
+            formation="4-2-3-1",
+            season_id="2025-26",
+        )
+        for i, m in enumerate(prev_hist)
+    ]
+    id_map = {m.match_id: f"prev-{m.match_id}" for m in prev_hist}
+    dt_map = {m.match_id: m.match_date for m in tagged_hist}
+    tagged_apps = [
+        AppearanceRecord(
+            match_id=id_map[a.match_id],
+            match_date=dt_map[id_map[a.match_id]],
+            player_id=a.player_id,
+            player_name=a.player_name,
+            club_id=a.club_id,
+            position=a.position,
+            primary_position=a.primary_position,
+            formation_place=a.formation_place,
+            started=a.started,
+            minutes_played=a.minutes_played,
+            goals=a.goals,
+            assists=a.assists,
+            shots=a.shots,
+            shots_on_target=a.shots_on_target,
+            yellow_cards=a.yellow_cards,
+            red_cards=a.red_cards,
+            fouls_committed=a.fouls_committed,
+            fouls_suffered=a.fouls_suffered,
+            saves=a.saves,
+            goals_conceded=a.goals_conceded,
+            team_goals_for=a.team_goals_for,
+            team_goals_against=a.team_goals_against,
+            season_id="2025-26",
+        )
+        for a in prev_apps
+    ]
+
+    # MW1 2026-27: prior-season effective_minutes are decayed vs same-season calculation
+    ratings_same = compute_form_ratings(
+        tagged_apps, as_of_date="2026-08-21", current_season="2025-26"
+    )
+    ratings_mw1 = compute_form_ratings(
+        tagged_apps, as_of_date="2026-08-21", current_season="2026-27"
+    )
+    assert ratings_mw1["fw-st"].effective_minutes < ratings_same["fw-st"].effective_minutes
+    assert ratings_mw1["fw-st"].shrinkage_factor < ratings_same["fw-st"].shrinkage_factor
+
+    # Returning club still builds a valid 11-player Probable XI on MW1
+    lineup_mw1 = build_probable_xi(
+        club_id="arsenal",
+        match_history=tagged_hist,
+        club_appearances=tagged_apps,
+        absences=[],
+        form_ratings=ratings_mw1,
+        as_of_date="2026-08-21",
+        current_season="2026-27",
+    )
+    assert lineup_mw1 is not None
+    assert len(lineup_mw1.players) == 11

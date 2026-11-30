@@ -8,7 +8,10 @@ from pathlib import Path
 import pytest
 from touchline.db.store import TouchlineStore
 from touchline.models.dixon_coles import MatchPrediction
-from touchline.models.feature_pack import build_match_feature_pack
+from touchline.models.feature_pack import (
+    build_match_feature_pack,
+    resolve_player_history_seasons,
+)
 from touchline.models.form_rating import AppearanceRecord, compute_form_ratings
 from touchline.models.metrics import OutcomeProbs
 from touchline.models.probable_xi import AbsenceRecord, ClubMatchHistory, build_probable_xi
@@ -341,3 +344,312 @@ def test_match_feature_pack_end_to_end_and_no_odds_leak(tmp_path: Path) -> None:
     assert "2.35" not in prompt_json
 
     store.close()
+
+
+def test_mw1_zero_appearances_promoted_club_and_h2h_recency_guard(tmp_path: Path) -> None:
+    """MW1 never crashes with 0 appearances; promoted clubs get tier-tagged prior_season_summary."""
+    import json
+
+    from jsonschema import Draft202012Validator, FormatChecker
+    from referencing import Registry, Resource
+    from touchline.config import REPO_ROOT
+    from touchline.llm.fallback import build_deterministic_fallback
+    from touchline.llm.schemas import LlmValidationError, validate_llm_output_against_feature_pack
+    from touchline.llm.service import generate_trilingual_prediction
+
+    store = TouchlineStore(tmp_path / "mw1.sqlite")
+    store.init_schema()
+    EntityReconciler(store).seed_canonical_clubs()
+
+    with store.transaction():
+        # Prior season (2025-26): Arsenal in Tier 1 (PL), Coventry City in Tier 2 (E1)
+        store.upsert_match(
+            match_id="eng-premier-league:2025-26:arsenal:vs:chelsea",
+            competition_id="eng-premier-league",
+            competition_type="league",
+            season_id="2025-26",
+            matchweek=38,
+            kickoff_utc="2026-05-17T15:00:00Z",
+            match_date="2026-05-17",
+            status="FINISHED",
+            home_club_id="arsenal",
+            away_club_id="chelsea",
+            home_goals=3,
+            away_goals=1,
+        )
+        store.upsert_match(
+            match_id="eng-championship:2025-26:coventry-city:vs:hull-city",
+            competition_id="eng-championship",
+            competition_type="league",
+            season_id="2025-26",
+            matchweek=46,
+            kickoff_utc="2026-05-03T12:30:00Z",
+            match_date="2026-05-03",
+            status="FINISHED",
+            home_club_id="coventry-city",
+            away_club_id="hull-city",
+            home_goals=2,
+            away_goals=0,
+        )
+        # Stale H2H meeting (> 5 years old -> MUST be excluded!)
+        store.upsert_match(
+            match_id="eng-premier-league:2016-17:arsenal:vs:coventry-city",
+            competition_id="eng-premier-league",
+            competition_type="league",
+            season_id="2016-17",
+            matchweek=20,
+            kickoff_utc="2017-05-14T14:00:00Z",
+            match_date="2017-05-14",
+            status="FINISHED",
+            home_club_id="arsenal",
+            away_club_id="coventry-city",
+            home_goals=4,
+            away_goals=0,
+        )
+        # MW1 2026-27 fixture with ZERO finished 2026-27 matches and ZERO appearances
+        store.upsert_match(
+            match_id="eng-premier-league:2026-27:arsenal:vs:coventry-city",
+            competition_id="eng-premier-league",
+            competition_type="league",
+            season_id="2026-27",
+            matchweek=1,
+            kickoff_utc="2026-08-21T20:00:00Z",
+            match_date="2026-08-21",
+            status="SCHEDULED",
+            home_club_id="arsenal",
+            away_club_id="coventry-city",
+            venue="Emirates Stadium",
+        )
+
+    pred = MatchPrediction(
+        home_club_id="arsenal",
+        away_club_id="coventry-city",
+        probabilities=OutcomeProbs(0.75, 0.16, 0.09),
+        home_xg=2.25,
+        away_xg=0.68,
+        predicted_score=(2, 0),
+        top_scorelines=(((2, 0), 0.15), ((2, 1), 0.11), ((1, 0), 0.10)),
+        score_grid=((0.0,),),
+        rho=-0.04,
+        model_name="touchline_hybrid_dc",
+        xg_source_used=None,
+        dc_weight_used=0.65,
+        xg_weight_used=0.0,
+    )
+    try:
+        # Early-season loader includes prior season
+        assert resolve_player_history_seasons(
+            store, season_id="2026-27", as_of_date="2026-08-21"
+        ) == ("2025-26", "2026-27")
+
+        pack = build_match_feature_pack(
+            store,
+            match_id="eng-premier-league:2026-27:arsenal:vs:coventry-city",
+            baseline_prediction=pred,
+            all_appearances=[],
+            form_ratings={},
+            goal_timings=[],
+            as_of_date="2026-08-21",
+        )
+        pack.scenario.verify_coherence()
+        assert pack.scenario.events == ()
+        assert pack.scenario.unavailable_sides == ("home",)
+        assert pack.home_lineup is None and pack.away_lineup is None
+        assert "lineups" in pack.data_gaps
+        assert "historical_form" in pack.data_gaps
+        assert "standings" in pack.data_gaps
+        assert "events" in pack.data_gaps
+
+        # Current-season stats MUST remain cleanly empty (zero Tier-2 conflation!)
+        assert pack.home.played == 0 and pack.home.last_5_form == ()
+        assert pack.away.played == 0 and pack.away.recent_goals_for_avg is None
+        assert pack.home.prior_season_summary is not None
+        assert pack.home.prior_season_summary.tier == 1
+        assert pack.home.prior_season_summary.promoted is False
+        assert pack.away.prior_season_summary is not None
+        assert pack.away.prior_season_summary.tier == 2
+        assert pack.away.prior_season_summary.promoted is True
+        assert pack.away.prior_season_summary.competition_code == "E1"
+
+        # Stale 2017 H2H meeting excluded by 5-year recency window
+        assert pack.head_to_head.meetings_count == 0
+        assert pack.head_to_head.last_meeting_date is None
+
+        # Validator accepts empty predicted_scorers on MW1 & blocks invented scorers
+        for lang in ("en", "kk", "ru"):
+            fb = build_deterministic_fallback(pack, lang)
+            assert fb.predicted_scorers == []
+            validate_llm_output_against_feature_pack(fb.model_dump_json(), pack, lang)
+
+        invented = {
+            **build_deterministic_fallback(pack, "en").model_dump(),
+            "predicted_scorers": [
+                {
+                    "player_id": "fake-p1",
+                    "player_name": "Invented Striker",
+                    "team": "home",
+                    "minute": 25,
+                    "added_time": None,
+                    "confidence": 0.4,
+                }
+            ],
+        }
+        with pytest.raises(LlmValidationError, match="must not invent home players"):
+            validate_llm_output_against_feature_pack(json.dumps(invented), pack, "en")
+
+        # Complete MW1 trilingual prediction validates against contracts/match.schema.json v1.1
+        trilingual = generate_trilingual_prediction(
+            store, pack, client=None, generated_at="2026-08-20T18:00:00Z"
+        )
+        contracts_dir = REPO_ROOT / "contracts"
+        defs = json.loads((contracts_dir / "definitions.json").read_text(encoding="utf-8"))
+        m_schema = json.loads((contracts_dir / "match.schema.json").read_text(encoding="utf-8"))
+        reg: Registry[object] = Registry().with_resource(defs["$id"], Resource.from_contents(defs))
+        validator = Draft202012Validator(m_schema, registry=reg, format_checker=FormatChecker())
+        match_doc = {
+            "schema_version": 1,
+            "schema_minor_version": 1,
+            "id": "PL_2026-2027_arsenal_vs_coventry-city",
+            "competition_id": "PL",
+            "competition_type": "league",
+            "season": "2026-2027",
+            "matchweek": 1,
+            "status": "scheduled",
+            "kickoff_utc": "2026-08-21T20:00:00Z",
+            "venue": "Emirates Stadium",
+            "home": {
+                "id": "arsenal",
+                "slug": "arsenal",
+                "name": "Arsenal FC",
+                "short_name": "Arsenal",
+                "primary_color": "#EF0107",
+            },
+            "away": {
+                "id": "coventry-city",
+                "slug": "coventry-city",
+                "name": "Coventry City FC",
+                "short_name": "Coventry",
+                "primary_color": "#27A9E1",
+            },
+            "result": None,
+            "events": {"availability": "unavailable", "values": None},
+            "observations": {
+                "shot_xg": {"availability": "unavailable", "values": None},
+                "player_xg": {"availability": "unavailable", "values": None},
+                "player_xa": {"availability": "unavailable", "values": None},
+                "injuries": {"availability": "estimated", "values": []},
+                "suspensions": {"availability": "estimated", "values": []},
+            },
+            "prediction": trilingual.contract_prediction,
+            "prediction_vs_actual": None,
+        }
+        assert list(validator.iter_errors(match_doc)) == []
+    finally:
+        store.close()
+
+
+def test_prior_season_summary_omitted_once_ten_matches_played(tmp_path: Path) -> None:
+    """prior_season_summary is present at MW3 (<10 played) and omitted at MW10 (>=10 played)."""
+    store = TouchlineStore(tmp_path / "mw10.sqlite")
+    store.init_schema()
+    EntityReconciler(store).seed_canonical_clubs()
+
+    with store.transaction():
+        # Prior season record for both clubs
+        store.upsert_match(
+            match_id="eng-premier-league:2025-26:arsenal:vs:chelsea",
+            competition_id="eng-premier-league",
+            competition_type="league",
+            season_id="2025-26",
+            matchweek=38,
+            kickoff_utc="2026-05-17T15:00:00Z",
+            match_date="2026-05-17",
+            status="FINISHED",
+            home_club_id="arsenal",
+            away_club_id="chelsea",
+            home_goals=2,
+            away_goals=1,
+        )
+        # 10 finished 2026-27 matches for Arsenal, only 2 for Chelsea
+        for i in range(10):
+            dt = (date(2026, 8, 22) + timedelta(days=7 * i)).isoformat()
+            store.upsert_match(
+                match_id=f"eng-premier-league:2026-27:arsenal:vs:opp-{i}",
+                competition_id="eng-premier-league",
+                competition_type="league",
+                season_id="2026-27",
+                matchweek=i + 1,
+                kickoff_utc=f"{dt}T15:00:00Z",
+                match_date=dt,
+                status="FINISHED",
+                home_club_id="arsenal",
+                away_club_id="everton",
+                home_goals=2,
+                away_goals=0,
+            )
+        for i in range(2):
+            dt = (date(2026, 8, 22) + timedelta(days=7 * i)).isoformat()
+            store.upsert_match(
+                match_id=f"eng-premier-league:2026-27:chelsea:vs:opp-{i}",
+                competition_id="eng-premier-league",
+                competition_type="league",
+                season_id="2026-27",
+                matchweek=i + 1,
+                kickoff_utc=f"{dt}T15:00:00Z",
+                match_date=dt,
+                status="FINISHED",
+                home_club_id="chelsea",
+                away_club_id="fulham",
+                home_goals=1,
+                away_goals=1,
+            )
+        store.upsert_match(
+            match_id="eng-premier-league:2026-27:arsenal:vs:chelsea",
+            competition_id="eng-premier-league",
+            competition_type="league",
+            season_id="2026-27",
+            matchweek=11,
+            kickoff_utc="2026-11-15T15:00:00Z",
+            match_date="2026-11-15",
+            status="SCHEDULED",
+            home_club_id="arsenal",
+            away_club_id="chelsea",
+        )
+
+    pred = MatchPrediction(
+        home_club_id="arsenal",
+        away_club_id="chelsea",
+        probabilities=OutcomeProbs(0.55, 0.25, 0.20),
+        home_xg=1.75,
+        away_xg=1.05,
+        predicted_score=(2, 1),
+        top_scorelines=(((2, 1), 0.13), ((1, 0), 0.11)),
+        score_grid=((0.0,),),
+        rho=-0.04,
+        model_name="touchline_hybrid_dc",
+        xg_source_used=None,
+        dc_weight_used=0.65,
+        xg_weight_used=0.0,
+    )
+    try:
+        pack = build_match_feature_pack(
+            store,
+            match_id="eng-premier-league:2026-27:arsenal:vs:chelsea",
+            baseline_prediction=pred,
+            all_appearances=[],
+            form_ratings={},
+            goal_timings=[],
+            as_of_date="2026-11-15",
+        )
+        prompt = pack.to_llm_prompt_dict()
+        # Arsenal has 10 played -> omitted completely (+0 tokens!)
+        assert pack.home.prior_season_summary is None
+        assert "prior_season_summary" not in prompt["home"]
+        # Chelsea has 2 played (<10) -> included!
+        assert pack.away.prior_season_summary is not None
+        assert "prior_season_summary" in prompt["away"]
+        # Recent 2025-26 H2H meeting (<5 years) IS included with season tag
+        assert pack.head_to_head.meetings_count == 1
+        assert pack.head_to_head.last_meeting_season == "2025-26"
+    finally:
+        store.close()

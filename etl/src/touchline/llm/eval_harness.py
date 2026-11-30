@@ -53,7 +53,11 @@ from touchline.models.backtest import (
     load_elo_match_inputs,
 )
 from touchline.models.dixon_coles import TouchlineDixonColesModel, TrainingMatch
-from touchline.models.feature_pack import MatchFeaturePack, build_match_feature_pack
+from touchline.models.feature_pack import (
+    MatchFeaturePack,
+    build_match_feature_pack,
+    resolve_player_history_seasons,
+)
 from touchline.models.form_rating import compute_form_ratings, load_appearances_from_store
 from touchline.models.scorer_allocator import load_goal_timings_from_store
 
@@ -198,9 +202,12 @@ def sample_upcoming_feature_packs(
     _, daily = compute_chronological_elo(all_elo, config=TUNED_ELO_CONFIG, as_of_date=as_of_date)
     elo_map = {(cid, dt): val for cid, dt, val, *_ in daily}
     xg_map, _ = _load_xg_and_offline_odds(store)
-    apps = load_appearances_from_store(store, as_of_date=as_of_date, season_ids=(season_id,))
-    ratings = compute_form_ratings(apps, as_of_date=as_of_date)
-    timings = load_goal_timings_from_store(store, as_of_date=as_of_date, season_ids=(season_id,))
+    player_seasons = resolve_player_history_seasons(
+        store, season_id=season_id, as_of_date=as_of_date
+    )
+    apps = load_appearances_from_store(store, as_of_date=as_of_date, season_ids=player_seasons)
+    ratings = compute_form_ratings(apps, as_of_date=as_of_date, current_season=season_id)
+    timings = load_goal_timings_from_store(store, as_of_date=as_of_date, season_ids=player_seasons)
     horizon_end = (date.fromisoformat(as_of_date) + timedelta(days=horizon_days)).isoformat()
 
     models_by_comp: dict[str, TouchlineDixonColesModel] = {}

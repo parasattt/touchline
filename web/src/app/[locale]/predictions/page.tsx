@@ -5,6 +5,18 @@ import { routing } from "@/i18n/routing";
 import { readUpcomingPredictions } from "@/lib/data/predictions";
 import { getMatchCardLabels } from "@/lib/match-card-labels";
 import { PredictionsHub, type PredictionsHubLabels } from "./predictions-hub";
+import { pageMetadata } from "@/lib/seo";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  const t = await getTranslations({ locale, namespace: "Predictions" });
+  return pageMetadata(locale, "/predictions", t("title"), t("subtitle"));
+}
 
 export default async function PredictionsPage({
   params,

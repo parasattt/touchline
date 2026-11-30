@@ -264,6 +264,13 @@ def season_to_start_year(season: str) -> int:
     return int(season.split("-")[0])
 
 
+def previous_season_id(season: str) -> str:
+    """Return the immediately preceding canonical season ID ('2026-27' -> '2025-26')."""
+    start_yr = season_to_start_year(season) - 1
+    end_suffix = str(start_yr + 1)[-2:]
+    return f"{start_yr}-{end_suffix}"
+
+
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
     if raw is None:

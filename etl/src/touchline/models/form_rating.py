@@ -27,6 +27,7 @@ class FormRatingConfig:
 
     window_appearances: int = 10
     recency_decay: float = 0.85
+    prior_season_decay: float = 0.60
     shrinkage_minutes: float = 270.0  # Empirical Bayes prior strength (3 full 90-min games)
     min_peer_minutes: float = 180.0  # Minimum raw minutes to define peer cohort mean/std
     z_clip: float = 3.0
@@ -62,6 +63,7 @@ class AppearanceRecord:
     goals_conceded: int
     team_goals_for: int
     team_goals_against: int
+    season_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -153,13 +155,30 @@ def _compute_player_metrics(
     window: Sequence[AppearanceRecord],
     *,
     decay: float,
+    current_season: str | None = None,
+    prior_season_decay: float = 0.60,
 ) -> tuple[dict[str, float], float, int]:
     """Compute recency- and minutes-weighted per-90 features over a player's last <=10 games.
 
     ``window`` must be ordered most-recent first and contain only rows with ``minutes_played > 0``.
+    Prior-season rows (when ``current_season`` is known and ``r.season_id != current_season``)
+    are additionally decayed by ``prior_season_decay`` so early-season carryover shrinks
+    smoothly toward the position prior as current-season minutes accumulate.
     Returns ``(metrics_dict, effective_minutes, raw_minutes)``.
     """
-    rec_weights = [decay**i for i in range(len(window))]
+    rec_weights = [
+        (decay**i)
+        * (
+            prior_season_decay
+            if (
+                current_season is not None
+                and r.season_id is not None
+                and r.season_id != current_season
+            )
+            else 1.0
+        )
+        for i, r in enumerate(window)
+    ]
     raw_minutes = sum(r.minutes_played for r in window)
     eff_minutes = sum(w * r.minutes_played for w, r in zip(rec_weights, window, strict=True))
     eff_90s = eff_minutes / 90.0
@@ -232,14 +251,22 @@ def compute_form_ratings(
     appearances: Sequence[AppearanceRecord],
     *,
     as_of_date: str | None = None,
+    current_season: str | None = None,
     config: FormRatingConfig = FormRatingConfig(),
 ) -> dict[str, PlayerFormRating]:
     """Compute leak-free position-peer Form Ratings (0-10) for all players in ``appearances``.
 
     If ``as_of_date`` is given, appearances with ``match_date >= as_of_date`` are strictly
-    excluded (zero temporal leakage).
+    excluded (zero temporal leakage). When ``current_season`` is given (or multiple
+    ``season_id`` values are present), prior-season appearances are decayed cleanly via
+    ``config.prior_season_decay``.
     """
     filtered = [a for a in appearances if as_of_date is None or a.match_date < as_of_date]
+    eff_season = current_season
+    if eff_season is None:
+        tagged = [a.season_id for a in filtered if a.season_id is not None]
+        if len(set(tagged)) > 1:
+            eff_season = max(tagged)
 
     by_player: dict[str, list[AppearanceRecord]] = defaultdict(list)
     for rec in filtered:
@@ -265,7 +292,12 @@ def compute_form_ratings(
 
         # Most recent `window_appearances` played matches, ordered newest first
         window = list(reversed(played[-config.window_appearances :]))
-        feats, eff_min, raw_min = _compute_player_metrics(window, decay=config.recency_decay)
+        feats, eff_min, raw_min = _compute_player_metrics(
+            window,
+            decay=config.recency_decay,
+            current_season=eff_season,
+            prior_season_decay=config.prior_season_decay,
+        )
         player_features[pid] = (feats, eff_min, raw_min, len(window))
 
         if raw_min >= config.min_peer_minutes:
@@ -388,7 +420,7 @@ def load_appearances_from_store(
 ) -> list[AppearanceRecord]:
     """Load finished league player appearances joined with match team scores from SQLite."""
     sql = """
-        SELECT a.match_id, m.match_date, a.player_id, p.canonical_name AS player_name,
+        SELECT a.match_id, m.match_date, m.season_id, a.player_id, p.canonical_name AS player_name,
                a.club_id, a.position, p.primary_position, a.formation_place,
                a.started, a.minutes_played, a.goals, a.assists,
                a.shots, a.shots_on_target, a.yellow_cards, a.red_cards,
@@ -443,6 +475,7 @@ def load_appearances_from_store(
             goals_conceded=int(r["goals_conceded"]),
             team_goals_for=int(r["team_gf"]),
             team_goals_against=int(r["team_ga"]),
+            season_id=str(r["season_id"]) if r["season_id"] is not None else None,
         )
         for r in rows
     ]

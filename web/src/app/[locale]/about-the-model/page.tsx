@@ -7,6 +7,18 @@ import {
   leagueCodes,
   readAvailableExport,
 } from "@/lib/data/server";
+import { pageMetadata } from "@/lib/seo";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  const t = await getTranslations({ locale, namespace: "Model" });
+  return pageMetadata(locale, "/about-the-model", t("title"), t("intro"));
+}
 
 export default async function AboutTheModelPage({
   params,

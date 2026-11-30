@@ -28,6 +28,7 @@ import {
   uiCyrillic,
   uiCyrillicExtended,
 } from "./fonts";
+import { siteOrigin } from "@/lib/seo";
 import "../globals.css";
 
 type LocaleParams = { params: Promise<{ locale: string }> };
@@ -43,7 +44,11 @@ export async function generateMetadata({
   if (!hasLocale(routing.locales, locale)) notFound();
 
   const t = await getTranslations({ locale, namespace: "Shell" });
-  return { title: "Touchline", description: t("description") };
+  return {
+    metadataBase: siteOrigin(),
+    title: { default: "Touchline", template: "%s | Touchline" },
+    description: t("description"),
+  };
 }
 
 export default async function LocaleLayout({

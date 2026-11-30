@@ -675,11 +675,12 @@ def test_honest_narrative_validator_enforces_rules_in_all_three_locales(
                     json.dumps({**good, "why": bad_why}), pack, lang
                 )
 
-        # 5. Benign non-certainty phrases ('uncertain', 'точный счёт', 'нақты есеп') MUST PASS
+        # 5. Benign non-certainty phrases ('rather than certain', 'точный счёт', 'нақты есеп')
         benign_why = {
             "en": (
-                "The outcome remains uncertain despite Arsenal's 54% home probability (25% draw); "
-                "projected scorers and minutes are an illustrative scenario."
+                "The outcome remains speculative rather than certain despite Arsenal's 54% home "
+                "probability (25% draw); projected scorers and minutes are an "
+                "illustrative scenario."
             ),
             "ru": (
                 "Арсенал оценивается в 54% дома (ничья 25%), а точный счёт 2–1 и минуты голов "

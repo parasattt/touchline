@@ -147,7 +147,19 @@
     - **Freiburg vs RB Leipzig (`kk`, 55,183 ms):** Фрайбург бұл маусымда өз алаңында өте жинақы ойнап, орташа есеппен 2.4 ұпай еншілеп келеді. Ал РБ Лейпциг соңғы кездесулерде орташа 3.4 гол және 3.11 xG көрсеткішімен шабуылда аса қауіпті. Қос команданың қазіргі бабы тең дәрежеде болғандықтан, тартысты ойын 1:1 есебімен аяқталуы ықтимал.
     - **Freiburg vs RB Leipzig (`ru`, 52,905 ms):** Фрайбург демонстрирует отличную домашнюю форму, набирая в среднем 2.4 очка за игру на Европа-Парк Штадион. В то же время РБ Лейпциг забивает в среднем 3.4 гола за матч в последних пяти турах и превосходит хозяев по Elo-рейтингу. Напряженный поединок претендентов на топ-4 должен завершиться боевой ничьей 1:1.
 
-## 6. Overriding the Model or Switching Providers
+## 6. Prompt-Enrichment Regression Benchmarks (`#69` / `[A23]`)
+
+### `[A23]` (#69) Previous-Season Fallback, MW1 Empty-Scorer Guard, & 5-Year H2H Window (`2026-11-30`)
+
+- **Token & cost delta (exact `gemini-3.5-flash-lite:countTokens`, `en`):**
+  - Mid-season anchor (`eng-premier-league:2026-27:everton:vs:liverpool`, both clubs `played >= 10`): `3,833` input tokens vs `3,777` in `docs/llm-inputs.md` (`+56` tokens = `+$0.006 / 1,000` preds from the empty-squad guard + `last_meeting_season`; **`+0` tokens** from `prior_season_summary`, omitted when `played >= 10`).
+  - 30-match upcoming mean (`as_of=2026-11-29`, `en`): `3,839.6` input tokens (min `3,610`, max `4,150`).
+  - Early-season MW1 fixture (`eng-premier-league:2026-27:arsenal:vs:coventry-city`, `as_of=2026-08-21`, `played = 0`): `1,637` total input tokens (`+139` tokens = `+$0.014 / 1,000` preds for tier-tagged `prior_season_summary` on both clubs; zero crash, `predicted_scorers = []`).
+- **Live `eval_harness` verification (`as_of=2026-11-29`, 30 matches × `en`/`kk`/`ru` = 90 predictions):**
+  - `gemini-3.5-flash-lite` (default): **12/12 (`100.0%`)** live executed calls passed first-try (`0` retries, `0` domain violations, p50 `1,901 ms`, p95 `2,674 ms`, mean `3,750 in / 432 out`, est. `$0.548 / 1k`) before hitting Free Tier's `500 RPD` project cap (`HTTP 429 QuotaFailure` on call #13).
+  - `gemini-3.1-flash-lite` (full 30-match × 3-locale = 90-call run, separate 500 RPD bucket): **88/90 (`97.8%`)** first-try valid (60/60 = `100.0%` in `kk` and `ru`, 28/30 in `en`; p50 `2,368 ms`, mean `3,946 in / 469 out`, est. `$0.582 / 1k`). The only 2 failures were English false positives on the humble negated phrase `"speculative rather than certain"`, fixed in `etl/src/touchline/llm/schemas.py` (`_NEGATED_CERTAINTY_EN_RE`) so negated humility passes cleanly while genuine certainty language remains strictly rejected.
+
+## 7. Overriding the Model or Switching Providers
 
 - Override the model at any time via `LLM_MODEL=<model-id>` in `.env` or GitHub repository variables (`vars.LLM_MODEL`).
 - Switch providers via `LLM_PROVIDER`:

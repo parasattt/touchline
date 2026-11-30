@@ -18,6 +18,30 @@ import { createExportStore, readAvailableExport } from "@/lib/data/server";
 import { leagueStyleVars } from "@/lib/league-theme";
 import { getMatchCardLabels } from "@/lib/match-card-labels";
 import { buildUpcomingPredictionItem } from "@/lib/predictions-core";
+import { pageMetadata } from "@/lib/seo";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+}) {
+  const { locale, slug } = await params;
+  if (!hasLocale(routing.locales, locale) || !isClubSlug(slug)) return {};
+  const store = createExportStore();
+  const profile =
+    store.root("clubs-index").clubs.find((club) => club.slug === slug) ??
+    readAvailableExport(() => store.club(slug))?.profile;
+  if (!profile) return { openGraph: { images: [] } };
+
+  const league = await getTranslations({ locale, namespace: "Leagues" });
+  return pageMetadata(
+    locale,
+    `/clubs/${slug}`,
+    profile.name,
+    league(profile.league),
+    true,
+  );
+}
 
 export default async function ClubPage({
   params,
