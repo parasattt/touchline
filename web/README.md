@@ -66,6 +66,45 @@ npx --yes lighthouse@12.8.2 http://127.0.0.1:3197/en \
 
 Use `--preset=desktop` and a distinct output path for desktop. The HTML reports include the final viewport screenshots. Web CI also saves full-page screenshots in both themes and runs axe on the localized pages and the light mobile layouts. Playwright verifies keyboard access to main content and disables the theme control transition when reduced motion is requested.
 
+## Redesign review
+
+From `web/`, install dependencies and run the checks. Playwright uses the marked development fixture snapshot. Its redesign suite checks seven page types, including both forecast and finished match states, at 390 × 844 in English, Kazakh, and Russian, in both themes and with reduced motion. It checks page widths, runs axe, and verifies native Kazakh glyphs in Inter and Exo 2.
+
+```sh
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run test:e2e
+```
+
+Set `TOUCHLINE_DATA_DIR` to an absolute path to validated ETL exports for the production review.
+
+```sh
+export TOUCHLINE_DATA_DIR=/path/to/data/exports
+npm run build
+npm run start -- --port 3197
+```
+
+With Chrome installed, run the mobile Lighthouse audit from another shell. If the local snapshot uses different IDs, substitute a real club, forecast match, and finished match from that snapshot.
+
+```sh
+reports=$(mktemp -d)
+for route in /en /en/predictions /en/clubs/arsenal /en/leagues/PL \
+  /en/matches/PL_2026-2027_liverpool_vs_sunderland \
+  /en/matches/PL_2026-2027_arsenal_vs_chelsea /en/accuracy /en/about-the-model
+do
+  npx --yes lighthouse@12.8.2 "http://127.0.0.1:3197$route" \
+    --only-categories=performance,accessibility,best-practices \
+    --output=html --output=json --output-path="$reports/${route##*/}" \
+    --chrome-flags="--headless=new"
+done
+printf '%s\n' "$reports"
+```
+
+Open the [redesign screenshots](../docs/design-system.md#390-px-review-screenshots) to compare Match Night and Daylight. To reproduce a capture, open the corresponding locale and route in Chromium at 390 × 844, enable reduced motion, select the theme, and capture the full page. The club screenshot uses Borussia Mönchengladbach for a long club-name example.
+
 ## Vercel production setup
 
 1. Create a Vercel project with the Next.js framework preset and Node.js 22.x. Use the project root (`.`) because GitHub Actions runs the CLI from `web/`. Leave the Vercel Git integration disconnected so refreshes drive production releases. Keep automatic assignment of production domains enabled.

@@ -1117,7 +1117,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .match-grid {
-  @apply grid items-start gap-4 md:grid-cols-2;
+  @apply grid grid-cols-1 items-start gap-4 md:grid-cols-2;
 }
 
 .match-outcomes {
@@ -1389,17 +1389,48 @@ input[type="search"]::-webkit-search-cancel-button {
   @apply max-w-[70ch];
 }
 
-.accuracy-summary {
-  @apply mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5;
+.report-header {
+  @apply isolate flex flex-col items-start gap-4 overflow-hidden rounded-3xl p-5 sm:flex-row sm:gap-5 sm:p-8;
 }
 
-.accuracy-summary dt,
+.report-header::before {
+  content: "";
+  @apply pointer-events-none absolute inset-0 -z-10;
+  border-top: 3px solid var(--primary);
+  background: radial-gradient(
+    ellipse at top left,
+    color-mix(in srgb, var(--primary) 14%, transparent),
+    transparent 65%
+  );
+}
+
+.report-header-icon {
+  @apply grid size-11 shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary/10 text-primary;
+}
+
+.report-metric {
+  @apply min-w-0 p-3 wrap-anywhere sm:p-4;
+}
+
+.report-metric dt,
 .accuracy-record dt {
   @apply text-sm text-muted-foreground;
 }
 
-.accuracy-summary dd {
+.report-metric dd {
   @apply mt-1 font-display text-2xl font-bold text-primary;
+}
+
+.accuracy-summary {
+  @apply mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5;
+}
+
+.model-calibration {
+  @apply table-fixed wrap-anywhere;
+}
+
+.model-calibration thead {
+  @apply tracking-normal normal-case;
 }
 
 .accuracy-record {

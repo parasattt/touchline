@@ -72,6 +72,9 @@ function compileContracts(schemaDir: string) {
   };
 }
 
+// The bundled production contracts stay fixed for the lifetime of the process.
+let productionContracts: ReturnType<typeof compileContracts> | undefined;
+
 export function createExportStore(options: Options = {}) {
   const source = resolveDataSource(options.dataDir);
   if (process.env.NODE_ENV === "production") assertProductionDataSource(source);
@@ -82,7 +85,9 @@ export function createExportStore(options: Options = {}) {
       ? resolve(bundledContracts)
       : resolve("../contracts");
   const validators: { [K in ExportKind]: ValidateFunction<ExportData[K]> } =
-    compileContracts(schemaDir);
+    process.env.NODE_ENV === "production" && !options.schemaDir
+      ? (productionContracts ??= compileContracts(schemaDir))
+      : compileContracts(schemaDir);
 
   function read<K extends ExportKind>(kind: K, path: string): ExportData[K] {
     const file = join(dataDir, path);

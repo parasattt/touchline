@@ -37,18 +37,26 @@ export function LocalTimeLabel({
   const timeZone = useSyncExternalStore(subscribe, getLocalZone, getServerZone);
   const date = new Date(value);
 
-  const formattedTime = getTimeFormatter(locale, timeZone).format(date);
-  const formatted =
-    mode === "time"
-      ? formattedTime
-      : `${formatLocalizedDay(date, locale, timeZone, false)}, ${formattedTime}`;
+  function format(zone: string) {
+    const time = getTimeFormatter(locale, zone).format(date);
+    return mode === "time"
+      ? time
+      : `${formatLocalizedDay(date, locale, zone, false)}, ${time}`;
+  }
 
-  const label = timeZone === "UTC" ? `${formatted} UTC` : formatted;
+  const utc = `${format("UTC")} UTC`;
 
   return (
-    <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+    <span className="inline-flex min-w-0 items-center gap-1 text-xs font-medium text-muted-foreground">
       <Clock size={12} aria-hidden="true" className="shrink-0" />
-      <time dateTime={value}>{label}</time>
+      <span className="grid min-w-0">
+        <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+          {utc}
+        </span>
+        <time dateTime={value} title={utc} className="col-start-1 row-start-1">
+          {timeZone === "UTC" ? utc : format(timeZone)}
+        </time>
+      </span>
     </span>
   );
 }

@@ -1,6 +1,8 @@
+import { ChartColumn, Info } from "lucide-react";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { ReportHeader } from "@/components/design-system/report-header";
 import { routing } from "@/i18n/routing";
 import {
   createExportStore,
@@ -56,26 +58,30 @@ export default async function AboutTheModelPage({
 
   return (
     <article className="editorial-page">
-      <h1>{t("title")}</h1>
-      <p className="mt-3 max-w-[60ch] text-muted-foreground">{t("intro")}</p>
-      {card ? (
-        <>
-          <p className="mt-2 text-sm text-muted-foreground">
+      <ReportHeader
+        title={t("title")}
+        description={t("intro")}
+        icon={<ChartColumn size={22} />}
+      >
+        {card && (
+          <p className="text-sm text-muted-foreground">
             {t("window", {
               count: card.backtest_window.matches_evaluated,
               start: date.format(new Date(card.backtest_window.start_date)),
               end: date.format(new Date(card.backtest_window.end_date)),
             })}
           </p>
+        )}
+      </ReportHeader>
+      {card ? (
+        <>
           <section className="detail-section" aria-labelledby="model-headline">
             <h2 id="model-headline">{t("headline")}</h2>
-            <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {metrics.map(([key, label]) => (
-                <div className="score-panel" key={key}>
-                  <dt className="text-sm text-muted-foreground">{t(label)}</dt>
-                  <dd className="mt-1 text-2xl font-semibold text-primary">
-                    {percent.format(card.headline_metrics[key])}
-                  </dd>
+                <div className="report-metric ds-card" key={key}>
+                  <dt>{t(label)}</dt>
+                  <dd>{percent.format(card.headline_metrics[key])}</dd>
                 </div>
               ))}
             </dl>
@@ -86,21 +92,25 @@ export default async function AboutTheModelPage({
                 ),
               })}
             </p>
-            <dl className="mt-3 flex flex-wrap gap-6 text-sm">
-              <div>
-                <dt>{t("logLoss")}</dt>
-                <dd>{number.format(card.headline_metrics.log_loss)}</dd>
+            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm">
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t("logLoss")}</dt>
+                <dd className="mt-1 font-semibold">
+                  {number.format(card.headline_metrics.log_loss)}
+                </dd>
               </div>
-              <div>
-                <dt>{t("rps")}</dt>
-                <dd>{number.format(card.headline_metrics.rps)}</dd>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t("rps")}</dt>
+                <dd className="mt-1 font-semibold">
+                  {number.format(card.headline_metrics.rps)}
+                </dd>
               </div>
             </dl>
           </section>
           <section className="detail-section" aria-labelledby="model-leagues">
             <h2 id="model-leagues">{t("byLeague")}</h2>
             <div
-              className="overflow-x-auto"
+              className="ds-card max-w-full overflow-x-auto"
               tabIndex={0}
               role="region"
               aria-label={t("byLeague")}
@@ -147,12 +157,12 @@ export default async function AboutTheModelPage({
               {t("calibrationIntro")}
             </p>
             <div
-              className="overflow-x-auto"
+              className="ds-card max-w-full overflow-x-auto"
               tabIndex={0}
               role="region"
               aria-label={t("calibration")}
             >
-              <table className="league-standings model-table min-w-[26rem]">
+              <table className="league-standings model-table model-calibration">
                 <thead>
                   <tr>
                     <th scope="col">{t("range")}</th>
@@ -180,8 +190,10 @@ export default async function AboutTheModelPage({
               {(["low", "medium", "high"] as const).map((tier) => {
                 const row = card.confidence_tiers[tier];
                 return (
-                  <div className="score-panel" key={tier}>
-                    <dt>{t(`tier.${tier}`)}</dt>
+                  <div className="ds-card min-w-0 p-4 sm:p-5" key={tier}>
+                    <dt className="font-display text-lg font-bold">
+                      {t(`tier.${tier}`)}
+                    </dt>
                     <dd className="mt-1 text-sm text-muted-foreground">
                       {row.observed_hit_rate === null
                         ? t("reliabilityUnavailable")
@@ -198,14 +210,23 @@ export default async function AboutTheModelPage({
           {!card.scorer_minute_validated && (
             <section className="detail-section" aria-labelledby="model-scorers">
               <h2 id="model-scorers">{t("scorers")}</h2>
-              <p className="text-sm text-muted-foreground">
-                {t("illustrativeDetail")}
-              </p>
+              <div className="ds-card flex items-start gap-3 p-4 sm:p-5">
+                <Info
+                  aria-hidden="true"
+                  size={18}
+                  className="mt-0.5 shrink-0 text-primary"
+                />
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {t("illustrativeDetail")}
+                </p>
+              </div>
             </section>
           )}
         </>
       ) : (
-        <p className="score-panel mt-5">{t("unavailable")}</p>
+        <p className="ds-card mt-5 p-5 text-muted-foreground">
+          {t("unavailable")}
+        </p>
       )}
     </article>
   );
