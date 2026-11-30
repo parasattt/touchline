@@ -70,6 +70,19 @@ _OVERCONFIDENT_CERTAINTY_RE: dict[SupportedLang, re.Pattern[str]] = {
         re.IGNORECASE,
     ),
 }
+_NEGATED_CERTAINTY_EN_RE = re.compile(
+    r"\b(?:not|never|far\s+from|rather\s+than|hardly|scarcely|anything\s+but|no)\s+"
+    r"(?:a\s+)?(?:guaranteed|certain(?:ly)?)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_overconfident_certainty(text: str, lang: SupportedLang) -> bool:
+    """Return True if ``text`` asserts overconfident certainty (ignoring negated humility)."""
+    cleaned = _NEGATED_CERTAINTY_EN_RE.sub(" ", text) if lang == "en" else text
+    return bool(_OVERCONFIDENT_CERTAINTY_RE[lang].search(cleaned))
+
+
 _CLAIM_HIGH_CONF_RE: dict[SupportedLang, re.Pattern[str]] = {
     "en": re.compile(r"\b(high\s+confidence|strong\s+certainty)\b", re.IGNORECASE),
     "ru": re.compile(r"(высок\w+\s+уверенност\w*)", re.IGNORECASE),
@@ -279,21 +292,39 @@ def validate_llm_output_against_feature_pack(
                 f"probabilities.{field_name} ({got_v:.6f}) must match baseline ({exp_v:.6f})"
             )
 
-    # 3. Scorer goal counts must match predicted_score exactly & players must be valid squad members
-    h_goals = sum(1 for e in output.predicted_scorers if e.team == "home")
-    a_goals = sum(1 for e in output.predicted_scorers if e.team == "away")
-    if h_goals != output.predicted_score.home or a_goals != output.predicted_score.away:
-        errors.append(
-            f"predicted_scorers counts ({h_goals}-{a_goals}) must equal predicted_score "
-            f"({output.predicted_score.home}-{output.predicted_score.away})"
-        )
-
+    # 3. Scorer goal counts must match predicted_score when squad candidates exist;
+    #    never invent players for a side whose squad history is genuinely unavailable (e.g. MW1).
     valid_home = _valid_squad_map(pack, "home")
     valid_away = _valid_squad_map(pack, "away")
+    h_goals = sum(1 for e in output.predicted_scorers if e.team == "home")
+    a_goals = sum(1 for e in output.predicted_scorers if e.team == "away")
+
+    if valid_home:
+        if h_goals != output.predicted_score.home:
+            errors.append(
+                f"predicted_scorers home count ({h_goals}) must equal predicted_score.home "
+                f"({output.predicted_score.home})"
+            )
+    elif h_goals > 0:
+        errors.append(
+            "predicted_scorers must not invent home players when no valid home squad is available"
+        )
+
+    if valid_away:
+        if a_goals != output.predicted_score.away:
+            errors.append(
+                f"predicted_scorers away count ({a_goals}) must equal predicted_score.away "
+                f"({output.predicted_score.away})"
+            )
+    elif a_goals > 0:
+        errors.append(
+            "predicted_scorers must not invent away players when no valid away squad is available"
+        )
+
     prev_t: tuple[int, int] = (-1, -1)
     for idx, ev in enumerate(output.predicted_scorers):
         pool = valid_home if ev.team == "home" else valid_away
-        if pool and ev.player_id not in pool:
+        if ev.player_id not in pool:
             errors.append(
                 f"predicted_scorers[{idx}].player_id {ev.player_id!r} "
                 f"is not in valid {ev.team} squad"
@@ -358,14 +389,13 @@ def validate_llm_output_against_feature_pack(
         det_tier = classify_confidence_tier(base_p, scoreline_entropy=ent)
 
     if det_tier in {"low", "medium"}:
-        certainty_re = _OVERCONFIDENT_CERTAINTY_RE[lang]
-        if certainty_re.search(output.why):
+        if _has_overconfident_certainty(output.why, lang):
             errors.append(
                 f"why explanation uses overconfident certainty language for "
                 f"deterministic confidence_tier={det_tier!r}"
             )
         for kf in output.key_factors:
-            if certainty_re.search(kf.label):
+            if _has_overconfident_certainty(kf.label, lang):
                 errors.append(
                     f"key_factor {kf.id!r} uses overconfident certainty language for "
                     f"deterministic confidence_tier={det_tier!r}"

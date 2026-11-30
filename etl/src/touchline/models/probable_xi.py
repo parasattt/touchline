@@ -125,6 +125,7 @@ class ClubMatchHistory:
     match_id: str
     match_date: str
     formation: str | None
+    season_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -174,6 +175,7 @@ class ProbableXIConfig:
     recent_matches_window: int = 8
     formation_decay: float = 0.85
     start_decay: float = 0.80
+    prior_season_decay: float = 0.65
     unexplained_absence_penalty: float = 0.05
     min_start_prob: float = 0.05
     max_start_prob: float = 0.98
@@ -367,7 +369,10 @@ def _absence_multiplier(
 
 
 def _select_modal_formation(
-    match_history: Sequence[ClubMatchHistory], config: ProbableXIConfig
+    match_history: Sequence[ClubMatchHistory],
+    config: ProbableXIConfig,
+    *,
+    current_season: str | None = None,
 ) -> str:
     """Pick the club's recency-weighted modal valid formation over recent matches."""
     recent = sorted(match_history, key=lambda m: (m.match_date, m.match_id), reverse=True)[
@@ -376,7 +381,16 @@ def _select_modal_formation(
     scores: dict[str, float] = defaultdict(float)
     for i, m in enumerate(recent):
         if m.formation and is_valid_formation(m.formation):
-            scores[m.formation] += config.formation_decay**i
+            season_mult = (
+                config.prior_season_decay
+                if (
+                    current_season is not None
+                    and m.season_id is not None
+                    and m.season_id != current_season
+                )
+                else 1.0
+            )
+            scores[m.formation] += (config.formation_decay**i) * season_mult
     if not scores:
         return DEFAULT_FORMATION
     return max(scores.items(), key=lambda item: (item[1], item[0]))[0]
@@ -451,11 +465,15 @@ def build_probable_xi(
     absences: Sequence[AbsenceRecord],
     form_ratings: Mapping[str, PlayerFormRating],
     as_of_date: str | None = None,
+    current_season: str | None = None,
     config: ProbableXIConfig = ProbableXIConfig(),
 ) -> ProbableLineup | None:
     """Construct a probable starting XI with pitch ``(line, slot)`` and start probabilities.
 
     Returns ``None`` if fewer than 11 eligible squad players exist in recent history.
+    When ``current_season`` is given, prior-season matches in the window are smoothly
+    decayed via ``config.prior_season_decay`` so returning clubs maintain MW1–MW4
+    continuity while current-season selections dominate once played.
     """
     hist = [m for m in match_history if as_of_date is None or m.match_date < as_of_date]
     hist.sort(key=lambda m: (m.match_date, m.match_id), reverse=True)
@@ -463,15 +481,26 @@ def build_probable_xi(
     if not recent_matches:
         return None
 
-    match_rank = {m.match_id: idx for idx, m in enumerate(recent_matches)}
-    total_match_weight = sum(config.start_decay**idx for idx in range(len(recent_matches)))
+    match_weight_by_id: dict[str, float] = {}
+    for idx, m in enumerate(recent_matches):
+        season_mult = (
+            config.prior_season_decay
+            if (
+                current_season is not None
+                and m.season_id is not None
+                and m.season_id != current_season
+            )
+            else 1.0
+        )
+        match_weight_by_id[m.match_id] = (config.start_decay**idx) * season_mult
+    total_match_weight = sum(match_weight_by_id.values())
 
     apps_in_window = [
         a
         for a in club_appearances
         if a.club_id == club_id
         and (as_of_date is None or a.match_date < as_of_date)
-        and a.match_id in match_rank
+        and a.match_id in match_weight_by_id
     ]
     if not apps_in_window:
         return None
@@ -490,7 +519,7 @@ def build_probable_xi(
         if ab.club_id == club_id:
             abs_by_player[ab.player_id].append(ab)
 
-    formation = _select_modal_formation(recent_matches, config)
+    formation = _select_modal_formation(recent_matches, config, current_season=current_season)
     slots = formation_slots(formation)
 
     # Score every candidate player in the squad
@@ -515,7 +544,7 @@ def build_probable_xi(
         weighted_minutes = 0.0
         fp_weights: dict[int, float] = defaultdict(float)
         for a in rec_apps:
-            w = config.start_decay ** match_rank[a.match_id]
+            w = match_weight_by_id[a.match_id]
             weighted_minutes += w * (a.minutes_played / 90.0)
             if a.started:
                 weighted_starts += w
@@ -606,7 +635,7 @@ def load_club_history_and_absences_from_store(
 ) -> tuple[list[ClubMatchHistory], list[AbsenceRecord]]:
     """Load recent finished league formations and active injury/suspension entries for a club."""
     sql = """
-        SELECT match_id, match_date,
+        SELECT match_id, match_date, season_id,
                CASE WHEN home_club_id = ? THEN home_formation ELSE away_formation END AS formation
         FROM matches
         WHERE status = 'FINISHED'
@@ -624,6 +653,7 @@ def load_club_history_and_absences_from_store(
             match_id=str(r["match_id"]),
             match_date=str(r["match_date"]),
             formation=str(r["formation"]) if r["formation"] is not None else None,
+            season_id=str(r["season_id"]) if r["season_id"] is not None else None,
         )
         for r in m_rows
     ]

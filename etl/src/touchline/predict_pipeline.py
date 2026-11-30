@@ -40,7 +40,10 @@ from touchline.models.backtest import (
 )
 from touchline.models.dixon_coles import TouchlineDixonColesModel, TrainingMatch
 from touchline.models.evaluate import evaluate_finished_predictions
-from touchline.models.feature_pack import build_match_feature_pack
+from touchline.models.feature_pack import (
+    build_match_feature_pack,
+    resolve_player_history_seasons,
+)
 from touchline.models.form_rating import compute_form_ratings, load_appearances_from_store
 from touchline.models.scorer_allocator import load_goal_timings_from_store
 
@@ -223,9 +226,12 @@ def run_prediction_and_evaluation_pipeline(
     elo_map = {(cid, dt): val for cid, dt, val, *_ in daily}
     xg_map, _ = _load_xg_and_offline_odds(store)
 
-    apps = load_appearances_from_store(store, as_of_date=as_of_date, season_ids=(season_id,))
-    ratings = compute_form_ratings(apps, as_of_date=as_of_date)
-    timings = load_goal_timings_from_store(store, as_of_date=as_of_date, season_ids=(season_id,))
+    player_seasons = resolve_player_history_seasons(
+        store, season_id=season_id, as_of_date=as_of_date
+    )
+    apps = load_appearances_from_store(store, as_of_date=as_of_date, season_ids=player_seasons)
+    ratings = compute_form_ratings(apps, as_of_date=as_of_date, current_season=season_id)
+    timings = load_goal_timings_from_store(store, as_of_date=as_of_date, season_ids=player_seasons)
 
     eff_llm_horizon = (
         horizon_days if llm_horizon_days is None else min(horizon_days, llm_horizon_days)
