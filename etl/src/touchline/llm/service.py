@@ -31,7 +31,7 @@ from touchline.models.feature_pack import MatchFeaturePack
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v1.1"
+PROMPT_VERSION = "v1.2"
 PREDICTION_VERSION = "v1"
 WhySource = Literal["llm", "template"]
 

@@ -780,3 +780,183 @@ def test_club_goal_timing_profile_leakage_small_sample_and_flags() -> None:
     assert mw1_prof.season_scored == (0, 0, 0, 0, 0, 0)
     assert mw1_prof.last_10_scored == (0, 0, 0, 0, 0, 0)
     assert mw1_prof.flags == ()
+
+
+def test_recent_matches_last_10_leakage_null_xg_single_provider_and_cache_key(
+    tmp_path: Path,
+) -> None:
+    """#65: last-10 pre-match league matches, null lagging xG, single xG provider, & hash."""
+    store = TouchlineStore(tmp_path / "recent10.sqlite")
+    store.init_schema()
+    EntityReconciler(store).seed_canonical_clubs()
+
+    with store.transaction():
+        # 12 strictly pre-match finished matches for Arsenal (alternating H/A, 7-day cadence
+        # except 3 days before the newest match to test inter-match rest_days)
+        opponents = [
+            "chelsea",
+            "everton",
+            "fulham",
+            "brentford",
+            "brighton",
+            "liverpool",
+            "newcastle-united",
+            "bournemouth",
+            "crystal-palace",
+            "aston-villa",
+            "tottenham-hotspur",
+            "manchester-city",
+        ]
+        cur_dt = date(2026, 8, 15)
+        for i, opp in enumerate(opponents):
+            if i > 0:
+                cur_dt = cur_dt + timedelta(days=3 if i == 11 else 7)
+            dt_str = cur_dt.isoformat()
+            mid = f"eng-premier-league:2026-27:arsenal:m{i:02d}"
+            is_home = i % 2 == 0
+            store.upsert_match(
+                match_id=mid,
+                competition_id="eng-premier-league",
+                competition_type="league",
+                season_id="2026-27",
+                matchweek=i + 1,
+                kickoff_utc=f"{dt_str}T15:00:00Z",
+                match_date=dt_str,
+                status="FINISHED",
+                home_club_id="arsenal" if is_home else opp,
+                away_club_id=opp if is_home else "arsenal",
+                home_goals=2 if is_home else 1,
+                away_goals=0 if is_home else 3,
+            )
+            # Most recent match (i == 11) lags on football-data.co.uk xG -> MUST stay None!
+            if i < 11:
+                store.upsert_match_team_stats(
+                    match_id=mid,
+                    club_id="arsenal",
+                    is_home=is_home,
+                    stats_source="football_data_co_uk",
+                    xg=1.85,
+                    xg_source="football_data_co_uk",
+                )
+                store.upsert_match_team_stats(
+                    match_id=mid,
+                    club_id=opp,
+                    is_home=not is_home,
+                    stats_source="football_data_co_uk",
+                    xg=0.72,
+                    xg_source="football_data_co_uk",
+                )
+
+        # Future leak trap ON as_of_date -> MUST be excluded!
+        store.upsert_match(
+            match_id="eng-premier-league:2026-27:arsenal:future-leak",
+            competition_id="eng-premier-league",
+            competition_type="league",
+            season_id="2026-27",
+            matchweek=13,
+            kickoff_utc="2026-11-29T12:00:00Z",
+            match_date="2026-11-29",
+            status="FINISHED",
+            home_club_id="arsenal",
+            away_club_id="everton",
+            home_goals=9,
+            away_goals=0,
+        )
+        store.upsert_match(
+            match_id="eng-premier-league:2026-27:arsenal:vs:chelsea",
+            competition_id="eng-premier-league",
+            competition_type="league",
+            season_id="2026-27",
+            matchweek=14,
+            kickoff_utc="2026-11-29T16:30:00Z",
+            match_date="2026-11-29",
+            status="SCHEDULED",
+            home_club_id="arsenal",
+            away_club_id="chelsea",
+        )
+
+    pred = MatchPrediction(
+        home_club_id="arsenal",
+        away_club_id="chelsea",
+        probabilities=OutcomeProbs(0.55, 0.25, 0.20),
+        home_xg=1.8,
+        away_xg=0.95,
+        predicted_score=(2, 1),
+        top_scorelines=(((2, 1), 0.13), ((1, 0), 0.11)),
+        score_grid=((0.0,),),
+        rho=-0.04,
+        model_name="touchline_hybrid_dc",
+        xg_source_used="football_data_co_uk",
+        dc_weight_used=0.65,
+        xg_weight_used=0.35,
+    )
+    try:
+        pack1 = build_match_feature_pack(
+            store,
+            match_id="eng-premier-league:2026-27:arsenal:vs:chelsea",
+            baseline_prediction=pred,
+            all_appearances=[],
+            form_ratings={},
+            goal_timings=[],
+            as_of_date="2026-11-29",
+        )
+        pack2 = build_match_feature_pack(
+            store,
+            match_id="eng-premier-league:2026-27:arsenal:vs:chelsea",
+            baseline_prediction=pred,
+            all_appearances=[],
+            form_ratings={},
+            goal_timings=[],
+            as_of_date="2026-11-29",
+        )
+        assert pack1.inputs_hash == pack2.inputs_hash
+        assert len(pack1.home.recent_matches) == 10
+        # Newest match first: i == 11 (away at Man City, 3-day rest, lagging null xG)
+        newest = pack1.home.recent_matches[0]
+        assert newest.venue == "A"
+        assert newest.goals_for == 3
+        assert newest.goals_against == 1
+        assert newest.xg_for is None and newest.xg_against is None
+        assert newest.rest_days == 3
+        # Second newest (i == 10) has football_data_co_uk xG and 7-day rest
+        prev = pack1.home.recent_matches[1]
+        assert prev.venue == "H"
+        assert prev.xg_for == 1.85 and prev.xg_against == 0.72
+        assert prev.rest_days == 7
+        # Match #10 (i == 2) still computes exact inter-match rest_days from match #11 (i == 1)
+        assert pack1.home.recent_matches[-1].rest_days == 7
+        # Future 9-0 leak match excluded!
+        assert all(m.goals_for != 9 for m in pack1.home.recent_matches)
+
+        prompt = pack1.to_llm_prompt_dict()
+        assert prompt["recent_matches_cols"] == [
+            "date",
+            "opp",
+            "venue",
+            "gf",
+            "ga",
+            "xg_f",
+            "xg_a",
+            "rest_d",
+        ]
+        assert len(prompt["home"]["recent_matches"]) == 10
+        assert len(prompt["home"]["recent_matches"][0]) == 8
+
+        # Single xG provider invariant across ALL 10 recent matches (even match #8 -> idx 7!)
+        with store.transaction():
+            store.conn.execute(
+                "UPDATE match_team_stats SET xg_source = 'fotmob' WHERE match_id = ?",
+                ("eng-premier-league:2026-27:arsenal:m04",),
+            )
+        with pytest.raises(ValueError, match="Mixed xG providers detected"):
+            build_match_feature_pack(
+                store,
+                match_id="eng-premier-league:2026-27:arsenal:vs:chelsea",
+                baseline_prediction=pred,
+                all_appearances=[],
+                form_ratings={},
+                goal_timings=[],
+                as_of_date="2026-11-29",
+            )
+    finally:
+        store.close()
