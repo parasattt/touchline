@@ -18,6 +18,21 @@ import { readHomeData } from "@/lib/data/home";
 import { leagueCodes, type LeagueCode } from "@/lib/data/server";
 import { leagueStyleVars, leagueThemes } from "@/lib/league-theme";
 import { getMatchCardLabels } from "@/lib/match-card-labels";
+import { pageMetadata } from "@/lib/seo";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  const t = await getTranslations({ locale, namespace: "Shell" });
+  return {
+    ...pageMetadata(locale, "", "Touchline", t("description")),
+    title: { absolute: "Touchline" },
+  };
+}
 
 export default async function LocalePage({
   params,

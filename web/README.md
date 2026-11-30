@@ -75,3 +75,9 @@ Use `--preset=desktop` and a distinct output path for desktop. The HTML reports 
 The deployment workflow runs after a successful daily or matchday refresh on `main`. It downloads that run’s artifact, stages and validates the exports using `TOUCHLINE_DATA_DIR`, and bundles the exports and schema files with the Next.js functions. The existing sample-data guard runs before packaging. Leave `TOUCHLINE_DATA_DIR` unset in Vercel project settings. The bundled path is selected by the CI build.
 
 The job compares a SHA-256 fingerprint with the latest successful Vercel production deployment. The comparison ignores JSON formatting and export timestamps that change without affecting the underlying data. Scores, forecasts, results, upstream data dates, and availability are included. The accompanying snapshot timestamp lets the job skip an older artifact when a newer snapshot has already deployed. GitHub Actions serializes production deploy jobs. Frontend-only changes go out with the next changed export. If a deploy fails, the next successful refresh can retry against the last successful deployment.
+
+### Search and sharing
+
+Set `NEXT_PUBLIC_SITE_URL` in the Vercel production environment to the full origin of your primary domain. Touchline uses this origin for canonical URLs, language alternates, and the sitemap. Without it, the build uses `VERCEL_PROJECT_PRODUCTION_URL` when available and `http://localhost:3000` for local development. [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables)
+
+After a deployment, open `/robots.txt`, `/sitemap.xml`, or `/manifest.webmanifest` on that origin. The sitemap includes localized routes for clubs indexed in the export and matches with standalone details. Older archive-only fixtures remain accessible from the league calendar with their season and matchweek context. To preview a match or club share card, append `/opengraph-image` to its localized detail URL.
