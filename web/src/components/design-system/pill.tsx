@@ -22,12 +22,14 @@ export function Pill({
   tone = "neutral",
   icon,
   league,
+  wrap = false,
   className,
 }: {
   children: ReactNode;
   tone?: PillTone;
   icon?: ReactNode;
   league?: LeagueCode;
+  wrap?: boolean;
   className?: string;
 }) {
   const style = league ? (leagueStyleVars(league) as CSSProperties) : undefined;
@@ -46,7 +48,9 @@ export function Pill({
           {icon}
         </span>
       )}
-      <span className="truncate">{children}</span>
+      <span className={wrap ? "min-w-0 wrap-anywhere" : "truncate"}>
+        {children}
+      </span>
     </span>
   );
 }

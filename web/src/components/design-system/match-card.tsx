@@ -92,7 +92,7 @@ export function MatchCard({
               <Pill tone="league" league={item.competition_id}>
                 {labels.leagues[item.competition_id]}
               </Pill>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {item.status === "postponed" && (
                   <Pill tone="low">{labels.postponed}</Pill>
                 )}

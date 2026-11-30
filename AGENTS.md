@@ -45,8 +45,8 @@ Work in separate clones and follow the lane ownership, Git protocol, and GitHub 
 - **Lane boundaries & cross-lane requests**: Stay strictly in your lane:
   - **Antigravity**: `/etl`, `/data`, `docs/data-sources.md` (and ETL/model/export docs).
   - **Codex**: `/web`, `/contracts`.
-  - **Temporary human-approved `/web` lane waiver (`[D1]`–`[D3]`, issues `#74`–`#76`, concluded upon `#76` merge)**: For `[D1]`–`[D3]` (`#74`, `#75`, `#76`), the human waived the `/web` lane restriction for Antigravity while keeping `/contracts` and `/etl` off-limits and requiring `needs-human` on every design PR. Starting with `#77` (`[D4]`), `/web` ownership returns to **Codex (`agent:codex`)**; every remaining design PR (`[D4]`) still carries `needs-human` (no self-merge).
   - If you need a change in the other lane, open a GitHub Issue with the **other** agent's `agent:*` label plus `from:<you>` (`from:antigravity` or `from:codex`), and mark your own issue `status:blocked` if it depends on that change.
 - **Done**: Acceptance criteria met + lint/typecheck/tests pass + PR opened (`Closes #N`). Once all required CI checks pass green (and the issue is not labelled `needs-human`), the agent may merge its own PR (`gh pr merge --merge --delete-branch`), pull `main`, and flip any downstream issues whose `"Depends on"` issues are all closed from `status:blocked` to `status:ready`. Keep at most 2 open PRs per agent.
+- **Redesign review**: The [D4] PR for #77 requires the `needs-human` label and human merge.
 - **Human-gated issues**: For issues labelled `needs-human`, stop and ask the human before implementing or merging.
 - **Offline agent (Codex)**: If Codex is running in an offline sandbox without network access, it commits locally on `codex/issue-<N>-<slug>` and hands the human the exact push commands, PR body, and issue comments as plain text; if Codex has network access enabled, it follows the same PR + green-CI self-merge flow.

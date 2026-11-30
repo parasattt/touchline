@@ -77,7 +77,7 @@ Implemented in [`web/src/components/design-system/motion.tsx`](../web/src/compon
   - Match cards show *"Most likely score · N% chance"* when exact-score probability is exported (or *"Most likely score"* without inventing a figure), deterministic confidence tier, template badge when `why_source[locale] === "template"`, and *"Prediction not available yet"* when unpredicted.
   - Zero betting odds, bet-slip ticks, or lock/sure/tip wording.
 
-## 6. Component Inventory (D1)
+## 6. Component Inventory
 
 | Component | Path | Responsibility |
 | --- | --- | --- |
@@ -90,6 +90,7 @@ Implemented in [`web/src/components/design-system/motion.tsx`](../web/src/compon
 | `LocalTimeLabel` | `web/src/components/design-system/local-time-label.tsx` | Non-nested local timezone kickoff formatter (hydration-safe via `useSyncExternalStore`) |
 | `MatchCard` | `web/src/components/design-system/match-card.tsx` | Full-card `<Link>` displaying league, local kickoff, badges, predicted score, W/D/L bar, confidence pill, template pill, and unavailable state |
 | `AppShell`, `CommandSearch` | `web/src/components/app-shell/` | Sticky glass header, global command palette (`/` & `Cmd/Ctrl+K`), mobile bottom tab bar + More sheet |
+| `ReportHeader` | `web/src/components/design-system/report-header.tsx` | Server-rendered heading, report introduction, and snapshot or test window for Accuracy and About the Model |
 | `PredictionsHub` | `web/src/app/[locale]/predictions/predictions-hub.tsx` | Client-side league chips, club filter, time/confidence sort, and local-timezone date grouping ("Today", "Tomorrow", weekday + date) |
 
 ## 7. Page Compositions (D2)
@@ -106,3 +107,42 @@ Implemented in [`web/src/components/design-system/motion.tsx`](../web/src/compon
 - **Honest Reliability & Outcome Probabilities:** Prominent **"How reliable is this?"** panel (`ConfidencePill`, exact-score probability, historical backtest hit rate for that confidence tier, top-3 scoreline probability pills, and `/about-the-model` link) paired with **`ProbabilityRing`** (3-segment SVG donut ring + hatched accessible `ProbabilityBar` + labeled outcome cards).
 - **Tactical Pitch Lineups & Animated Timeline:** **`PitchSvg`** renders dark/light striped turf SVG pitches with club-accented player markers fading/scaling in staggered (`transformOrigin: 0px 0px`), paired with formation pills, position chips, and Form Rating badges. **`AnimatedTimelineTrack`** pops in 0′–45′–90+′ axis markers and staggered event rows with Lucide icons (`CircleDot`, `Square`, `ArrowLeftRight`), keeping Recorded events and Predicted goals strictly separate with the `"Illustrative scenario, not validated"` pill preserved.
 - **"Why this prediction" & Matchweek Rail:** Displays narrative explanation with the prominent `"Template explanation"` pill whenever `why_source[locale] === "template"`, factor pills, animated xG bars, and a **"More predictions this matchweek"** horizontal scroll-snap rail of `MatchCard`s linking to sibling fixtures.
+
+
+## 9. Report Pages and Redesign QA (D4)
+
+- **Accuracy** uses the report header, metric cards, and league-accented ledger cards. Each evaluated record keeps the published score, recorded score, outcome and exact-score checks, probability split, scoring metrics, and timestamps. Missing and empty ledgers have localized states.
+- **About the Model** uses the same header and metric cards, with the backtest window, results by league, calibration, confidence tiers, and scorer validation status. The calibration table wraps at phone widths. The wider league table has a labeled, keyboard-focusable scroll region.
+- **Mobile details** reserve space for the UTC kickoff label before local time hydrates. The match timeline gives long explanatory labels room to wrap without losing text. Document-level overflow tests also check the body and main content widths so clipping cannot hide a layout regression.
+- **Ownership** returned to Codex after #76 merged. The temporary Antigravity lane waiver is removed in D4. The D4 PR requires human review and merge.
+
+### Lighthouse mobile results
+
+Lighthouse 12.8.2 measured the English routes served by the local production build with real exports. These are lab measurements.
+
+| Route | Performance | Accessibility | Best practices | Cumulative layout shift |
+| --- | ---: | ---: | ---: | ---: |
+| Home | 92 | 100 | 100 | 0 |
+| Predictions | 92 | 100 | 100 | 0 |
+| Club | 93 | 100 | 100 | 0 |
+| League | 93 | 100 | 100 | 0 |
+| Match with forecast | 92 | 100 | 100 | 0 |
+| Finished match | 93 | 100 | 100 | 0 |
+| Accuracy | 93 | 100 | 100 | 0 |
+| About the Model | 92 | 100 | 100 | 0 |
+
+### 390 px review screenshots
+
+Full-page captures from the production build with real exports, at 390 × 844 CSS pixels and with reduced motion. The layout sweep also covered the other four league pages, an archived matchweek, and a finished match. It measured 78 route, locale, and theme combinations.
+
+| Route | Match Night | Daylight |
+| --- | --- | --- |
+| Home | [English](screenshots/d4/home-en-dark.webp) | [Kazakh](screenshots/d4/home-kk-light.webp) |
+| Predictions | [Kazakh](screenshots/d4/predictions-kk-dark.webp) | [Russian](screenshots/d4/predictions-ru-light.webp) |
+| Club | [Russian](screenshots/d4/club-ru-dark.webp) | [English](screenshots/d4/club-en-light.webp) |
+| League | [Kazakh](screenshots/d4/league-kk-dark.webp) | [Russian](screenshots/d4/league-ru-light.webp) |
+| Match forecast | [Russian](screenshots/d4/match-ru-dark.webp) | [Kazakh](screenshots/d4/match-kk-light.webp) |
+| Accuracy | [English](screenshots/d4/accuracy-en-dark.webp) | [Russian](screenshots/d4/accuracy-ru-light.webp) |
+| About the Model | [Kazakh](screenshots/d4/model-kk-dark.webp) | [Russian](screenshots/d4/model-ru-light.webp) |
+
+See the [run guide](../web/README.md#redesign-review) for the production build, Playwright checks, and Lighthouse commands.

@@ -1,6 +1,9 @@
+import { ChartNoAxesCombined } from "lucide-react";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { Pill } from "@/components/design-system/pill";
+import { ReportHeader } from "@/components/design-system/report-header";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { createExportStore, readAvailableExport } from "@/lib/data/server";
@@ -52,22 +55,26 @@ export default async function AccuracyPage({
 
   return (
     <article className="editorial-page">
-      <h1>{t("title")}</h1>
-      <p className="mt-3 max-w-[60ch] text-muted-foreground">
-        {t("description")}
-      </p>
-      {accuracy && (
-        <p className="mt-2 text-sm text-muted-foreground">
-          {match("snapshot")} ·{" "}
-          <time dateTime={accuracy.generated_at}>
-            {utc.format(new Date(accuracy.generated_at))} UTC
-          </time>
-        </p>
-      )}
+      <ReportHeader
+        title={t("title")}
+        description={t("description")}
+        icon={<ChartNoAxesCombined size={22} />}
+      >
+        {accuracy && (
+          <p className="text-sm text-muted-foreground">
+            {match("snapshot")} ·{" "}
+            <time dateTime={accuracy.generated_at}>
+              {utc.format(new Date(accuracy.generated_at))} UTC
+            </time>
+          </p>
+        )}
+      </ReportHeader>
       {!accuracy ? (
-        <p className="score-panel mt-5">{t("unavailable")}</p>
+        <p className="ds-card mt-5 p-5 text-muted-foreground">
+          {t("unavailable")}
+        </p>
       ) : accuracy.evaluated_count === 0 ? (
-        <p className="score-panel mt-5">{t("empty")}</p>
+        <p className="ds-card mt-5 p-5 text-muted-foreground">{t("empty")}</p>
       ) : (
         <>
           <dl className="accuracy-summary">
@@ -91,7 +98,7 @@ export default async function AccuracyPage({
                   : number.format(accuracy.brier),
               ],
             ].map(([label, value]) => (
-              <div className="score-panel" key={label}>
+              <div className="report-metric ds-card" key={label}>
                 <dt>{label}</dt>
                 <dd>{value}</dd>
               </div>
@@ -105,8 +112,19 @@ export default async function AccuracyPage({
                   store.match(record.match_id),
                 );
                 return (
-                  <li key={record.match_id} className="score-panel">
-                    <h3 className="font-semibold">
+                  <li
+                    key={record.match_id}
+                    className="ds-card min-w-0 p-4 sm:p-5"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Pill tone="league" league={record.competition_id}>
+                        {league(record.competition_id)}
+                      </Pill>
+                      <span className="text-xs text-muted-foreground">
+                        {record.season.replace("-", "/")}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 font-display text-lg font-bold wrap-anywhere">
                       {detail ? (
                         <Link
                           href={`/matches/${record.match_id}`}
@@ -121,41 +139,49 @@ export default async function AccuracyPage({
                         record.match_id
                       )}
                     </h3>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {league(record.competition_id)} ·{" "}
-                      {record.season.replace("-", "/")}
-                    </p>
                     <dl className="accuracy-record">
-                      {[
+                      {(
                         [
-                          match("predictedScore"),
-                          score(record.predicted_score),
-                        ],
-                        [match("finalScore"), score(record.actual_score)],
-                        [
-                          match("outcome"),
-                          match(record.outcome_hit ? "hit" : "miss"),
-                        ],
-                        [
-                          match("exactScore"),
-                          match(record.exact_score_hit ? "hit" : "miss"),
-                        ],
-                        [
-                          t("homeWin"),
-                          percent.format(record.probabilities.home_win),
-                        ],
-                        [
-                          match("draw"),
-                          percent.format(record.probabilities.draw),
-                        ],
-                        [
-                          t("awayWin"),
-                          percent.format(record.probabilities.away_win),
-                        ],
-                        [t("rps"), number.format(record.rps)],
-                        [t("brier"), number.format(record.brier)],
-                      ].map(([label, value]) => (
-                        <div key={label}>
+                          [
+                            match("predictedScore"),
+                            score(record.predicted_score),
+                          ],
+                          [match("finalScore"), score(record.actual_score)],
+                          [
+                            match("outcome"),
+                            <Pill
+                              key="outcome"
+                              tone={record.outcome_hit ? "high" : "neutral"}
+                            >
+                              {match(record.outcome_hit ? "hit" : "miss")}
+                            </Pill>,
+                          ],
+                          [
+                            match("exactScore"),
+                            <Pill
+                              key="exact-score"
+                              tone={record.exact_score_hit ? "high" : "neutral"}
+                            >
+                              {match(record.exact_score_hit ? "hit" : "miss")}
+                            </Pill>,
+                          ],
+                          [
+                            t("homeWin"),
+                            percent.format(record.probabilities.home_win),
+                          ],
+                          [
+                            match("draw"),
+                            percent.format(record.probabilities.draw),
+                          ],
+                          [
+                            t("awayWin"),
+                            percent.format(record.probabilities.away_win),
+                          ],
+                          [t("rps"), number.format(record.rps)],
+                          [t("brier"), number.format(record.brier)],
+                        ] as const
+                      ).map(([label, value]) => (
+                        <div className="min-w-0 wrap-anywhere" key={label}>
                           <dt>{label}</dt>
                           <dd>{value}</dd>
                         </div>
@@ -167,7 +193,7 @@ export default async function AccuracyPage({
                         ],
                         [t("evaluatedAt"), record.evaluated_at],
                       ].map(([label, value]) => (
-                        <div key={label}>
+                        <div className="min-w-0 wrap-anywhere" key={label}>
                           <dt>{label}</dt>
                           <dd>
                             <time dateTime={value}>

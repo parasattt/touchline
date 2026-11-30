@@ -69,6 +69,7 @@ export async function MatchTimeline({
           {badge && (
             <Pill
               tone={badge.tone}
+              wrap
               icon={
                 badge.tone === "low" ? <AlertCircle size={12} /> : undefined
               }
