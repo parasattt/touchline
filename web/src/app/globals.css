@@ -68,9 +68,9 @@
   --border-glow: rgba(15, 23, 42, 0.12);
   --primary: #0a6c58;
   --primary-foreground: #f7fffd;
-  --accent-cyan: #0369a1;
+  --accent-cyan: #075985;
   --accent-violet: #6d28d9;
-  --accent-amber: #9a4a00;
+  --accent-amber: #8a3f00;
   --ring: #0a6c58;
   --header-bg: rgba(250, 248, 244, 0.84);
   --prob-home: #0a6c58;
@@ -352,13 +352,13 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .ds-pill-medium {
   border-color: color-mix(in srgb, var(--accent-cyan) 45%, transparent);
-  background: color-mix(in srgb, var(--accent-cyan) 14%, transparent);
+  background: color-mix(in srgb, var(--accent-cyan) 12%, transparent);
   color: var(--accent-cyan);
 }
 
 .ds-pill-low {
   border-color: color-mix(in srgb, var(--accent-amber) 45%, transparent);
-  background: color-mix(in srgb, var(--accent-amber) 14%, transparent);
+  background: color-mix(in srgb, var(--accent-amber) 12%, transparent);
   color: var(--accent-amber);
 }
 
@@ -951,8 +951,109 @@ input[type="search"]::-webkit-search-cancel-button {
   @apply ms-auto shrink-0 font-display text-lg font-bold;
 }
 
-.match-hero {
-  @apply p-4 sm:p-8;
+/* Match Detail Redesign (D3) */
+.sticky-scoreboard {
+  position: fixed;
+  inset-inline: 0;
+  top: 65px;
+  z-index: 35;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--background) 93%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 10px 28px -12px rgba(2, 6, 18, 0.55);
+}
+
+.light .sticky-scoreboard {
+  background: rgba(250, 248, 244, 0.95);
+}
+
+@media (min-width: 640px) {
+  .sticky-scoreboard {
+    top: 69px;
+  }
+}
+
+.match-prevnext-link {
+  @apply inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card/85 px-3 text-xs font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-foreground;
+}
+
+.match-hero-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card-elevated) 88%, var(--background)),
+    color-mix(in srgb, var(--card) 94%, var(--background))
+  );
+  padding: 1.5rem 1.25rem;
+  box-shadow: var(--shadow-card);
+  --home-accent: var(--home-accent-dark);
+  --away-accent: var(--away-accent-dark);
+}
+
+@media (min-width: 640px) {
+  .match-hero-card {
+    padding: 2rem 2.25rem;
+  }
+}
+
+.light .match-hero-card {
+  background: var(--card);
+  --home-accent: var(--home-accent-light);
+  --away-accent: var(--away-accent-light);
+}
+
+.match-hero-strip {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--league-from), var(--league-to));
+}
+
+.match-hero-glow-home {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 12% 35%,
+    color-mix(in srgb, var(--home-accent) 20%, transparent),
+    transparent 48%
+  );
+  pointer-events: none;
+}
+
+.match-hero-glow-away {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 88% 35%,
+    color-mix(in srgb, var(--away-accent) 20%, transparent),
+    transparent 48%
+  );
+  pointer-events: none;
+}
+
+.light .match-hero-glow-home {
+  background: radial-gradient(
+    circle at 12% 35%,
+    color-mix(in srgb, var(--home-accent) 11%, transparent),
+    transparent 48%
+  );
+}
+
+.light .match-hero-glow-away {
+  background: radial-gradient(
+    circle at 88% 35%,
+    color-mix(in srgb, var(--away-accent) 11%, transparent),
+    transparent 48%
+  );
+}
+
+.match-reliability-card {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
 }
 
 .match-hero-context {
@@ -970,19 +1071,25 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .match-hero-teams {
-  @apply my-6 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-5;
+  @apply my-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-6;
 }
 
 .match-team {
-  @apply flex flex-col items-center gap-2 text-center text-sm font-semibold text-balance break-words hover:text-primary sm:text-xl;
+  @apply flex min-w-0 flex-col items-center gap-2 text-center text-xs leading-snug font-semibold text-balance hover:text-primary sm:gap-2.5 sm:text-xl;
+}
+
+.match-team span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .match-team .club-badge {
-  @apply size-12 sm:size-20 sm:text-lg;
+  @apply size-14 border-2 sm:size-20 sm:text-lg;
 }
 
 .match-score {
-  @apply grid text-center;
+  @apply grid justify-items-center text-center;
 }
 
 .match-score > span {
@@ -990,11 +1097,11 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .match-score small {
-  @apply mt-2 max-w-24 text-xs text-balance text-muted-foreground sm:max-w-none;
+  @apply mt-2 max-w-28 text-xs font-medium text-balance text-muted-foreground sm:max-w-none;
 }
 
 .match-freshness {
-  @apply mt-5 grid gap-2 border-t border-border pt-3 text-center text-xs text-muted-foreground sm:grid-cols-2;
+  @apply mt-2 grid gap-2 border-t border-border/80 pt-3.5 text-center text-xs text-muted-foreground sm:grid-cols-2;
 }
 
 .match-freshness dd {
@@ -1010,43 +1117,11 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .match-grid {
-  @apply grid items-start gap-3 md:grid-cols-2;
-}
-
-.match-probability-bar {
-  @apply mb-4 flex h-3 overflow-hidden rounded-full bg-muted;
-}
-
-.match-probability-bar span {
-  @apply basis-0;
-  background: var(--prob-home);
-}
-
-.match-probability-bar [data-outcome="draw"] {
-  background-color: var(--prob-draw);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 3px,
-    var(--prob-draw-stripe) 3px,
-    var(--prob-draw-stripe) 6px
-  );
-}
-
-.match-probability-bar [data-outcome="away"] {
-  background: var(--prob-away);
+  @apply grid items-start gap-4 md:grid-cols-2;
 }
 
 .match-outcomes {
-  @apply grid grid-cols-2 gap-4 sm:grid-cols-3;
-}
-
-.match-outcomes dt {
-  @apply text-sm text-muted-foreground;
-}
-
-.match-outcomes dd {
-  @apply mt-0.5 font-display text-xl font-bold;
+  @apply grid grid-cols-1 gap-2.5 sm:grid-cols-3;
 }
 
 .match-why {
@@ -1054,32 +1129,71 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .match-pitch {
-  @apply mb-3 w-full rounded-xl bg-muted text-primary;
+  @apply mb-4 w-full rounded-xl;
+  --pitch-accent: var(--pitch-accent-dark);
+}
+
+.light .match-pitch {
+  --pitch-accent: var(--pitch-accent-light);
+}
+
+.match-pitch .pitch-bg {
+  fill: #0b1b1c;
+}
+
+.light .match-pitch .pitch-bg {
+  fill: #e7f3ec;
+}
+
+.match-pitch .pitch-stripe {
+  fill: rgba(52, 245, 197, 0.045);
+}
+
+.light .match-pitch .pitch-stripe {
+  fill: rgba(10, 108, 88, 0.055);
 }
 
 .match-pitch path {
   fill: none;
-  stroke: var(--muted-foreground);
+  stroke: rgba(148, 184, 212, 0.35);
   stroke-width: 1.25;
 }
 
-.match-pitch circle {
-  fill: var(--primary);
+.light .match-pitch path {
+  stroke: rgba(10, 108, 88, 0.32);
+}
+
+.match-pitch .pitch-spot {
+  fill: rgba(148, 184, 212, 0.45);
+}
+
+.light .match-pitch .pitch-spot {
+  fill: rgba(10, 108, 88, 0.4);
+}
+
+.match-pitch .pitch-node-ring {
+  fill: color-mix(in srgb, var(--pitch-accent) 26%, transparent);
+}
+
+.match-pitch .pitch-node {
+  fill: var(--card);
+  stroke: var(--pitch-accent);
+  stroke-width: 2;
 }
 
 .match-pitch text {
-  fill: var(--primary-foreground);
-  font-size: 9px;
+  fill: var(--pitch-accent);
+  font-size: 8.5px;
   font-weight: 700;
 }
 
 .match-players,
 .match-events {
-  @apply mt-2 divide-y divide-border;
+  @apply mt-2 divide-y divide-border/80;
 }
 
 .match-players li {
-  @apply flex justify-between gap-2 py-1.5 text-sm;
+  @apply flex items-center justify-between gap-2 py-2 text-sm;
 }
 
 .match-players small,
@@ -1088,31 +1202,31 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .match-stat {
-  @apply shrink-0 rounded bg-muted px-1.5 text-xs leading-relaxed text-muted-foreground;
+  @apply shrink-0 rounded-md border border-border/80 bg-surface/80 px-2 py-0.5 text-xs font-medium text-muted-foreground;
 }
 
 .match-axis {
-  @apply mx-1.5 mt-3;
+  @apply mx-1.5 mt-2 mb-3;
 }
 
 .match-axis-track {
-  @apply relative mb-1 h-1 rounded bg-muted-foreground;
+  @apply relative mb-1.5 h-1.5 rounded-full bg-muted;
 }
 
 .match-axis-track i {
-  @apply absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary;
+  @apply absolute top-1/2 size-3 rounded-full bg-primary ring-2 ring-card;
 }
 
 .match-axis-track [data-kind="card"] {
-  @apply rounded-sm bg-amber-400;
+  @apply rounded-xs bg-[var(--accent-amber)];
 }
 
 .match-axis-track [data-kind="substitution"] {
-  @apply rounded-none bg-foreground;
+  @apply rounded-xs bg-foreground;
 }
 
 .match-events li {
-  @apply grid grid-cols-[3rem_1fr] gap-2 py-2 text-sm;
+  @apply grid grid-cols-[3.25rem_1fr] items-start gap-2.5 py-2.5 text-sm;
 }
 
 .match-events small {
@@ -1120,7 +1234,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .match-metric {
-  @apply mt-2 space-y-2 text-sm;
+  @apply mt-2 space-y-3 text-sm;
 }
 
 .match-metric dt {
@@ -1128,11 +1242,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .match-metric-track {
-  @apply mt-1 h-2 overflow-hidden rounded-full bg-muted;
-}
-
-.match-metric-track span {
-  @apply block h-full rounded-full bg-primary;
+  @apply mt-1.5 h-2.5 overflow-hidden rounded-full bg-muted;
 }
 
 .league-nav {

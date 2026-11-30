@@ -1,14 +1,13 @@
+import { AlertCircle } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { Card, Pill } from "@/components/design-system";
 import type { Match } from "@/lib/data/types";
+import {
+  AnimatedTimelineTrack,
+  type TimelineMarker,
+} from "./timeline-animated";
 
 type Event = NonNullable<Match["events"]["values"]>[number];
-type Marker = {
-  minute: number;
-  added_time: number | null;
-  kind: string;
-  label: string;
-  team: string;
-};
 
 export async function MatchTimeline({
   match,
@@ -48,92 +47,87 @@ export async function MatchTimeline({
     }
   }
 
-  function timeline(
+  function formatMinute(minute: number, added: number | null) {
+    return `${format.format(minute)}${added ? `+${format.format(added)}` : ""}′`;
+  }
+
+  function timelineCard(
     title: string,
-    markers: Marker[] | null,
-    coverage?: string,
+    markers: TimelineMarker[] | null,
+    badge?: { text: string; tone: "low" | "neutral" },
   ) {
     const sorted = markers?.toSorted(
       (a, b) =>
         a.minute - b.minute || (a.added_time ?? 0) - (b.added_time ?? 0),
     );
     return (
-      <div className="score-panel">
-        <h3 className="font-semibold">{title}</h3>
-        {coverage && (
-          <p className="text-sm text-muted-foreground">{coverage}</p>
-        )}
+      <Card className="p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-base font-bold text-foreground">
+            {title}
+          </h3>
+          {badge && (
+            <Pill
+              tone={badge.tone}
+              icon={
+                badge.tone === "low" ? <AlertCircle size={12} /> : undefined
+              }
+            >
+              {badge.text}
+            </Pill>
+          )}
+        </div>
         {sorted?.length ? (
-          <>
-            <div className="match-axis" aria-hidden="true">
-              <div className="match-axis-track">
-                {sorted.map((marker, index) => (
-                  <i
-                    key={index}
-                    data-kind={marker.kind}
-                    style={{ left: `${(marker.minute / 90) * 100}%` }}
-                  />
-                ))}
-              </div>
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>{format.format(0)}′</span>
-                <span>{format.format(45)}′</span>
-                <span>{format.format(90)}+′</span>
-              </div>
-            </div>
-            <ol className="match-events">
-              {sorted.map((marker, index) => (
-                <li key={index}>
-                  <span className="text-primary">
-                    {format.format(marker.minute)}
-                    {marker.added_time
-                      ? `+${format.format(marker.added_time)}`
-                      : ""}
-                    ′
-                  </span>
-                  <span>
-                    {marker.label}
-                    <small>{marker.team}</small>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </>
+          <AnimatedTimelineTrack
+            markers={sorted}
+            zeroLabel={`${format.format(0)}′`}
+            halfLabel={`${format.format(45)}′`}
+            fullLabel={`${format.format(90)}+′`}
+          />
         ) : (
           <p className="empty-detail">{sorted ? t("noEvents") : missing}</p>
         )}
-      </div>
+      </Card>
     );
   }
 
-  const recorded =
+  const recorded: TimelineMarker[] | null =
     match.events.values?.map((event) => ({
-      ...event,
+      minute: event.minute,
+      added_time: event.added_time,
       kind: event.type,
       label: describe(event),
       team: match[event.team].short_name,
+      minuteText: formatMinute(event.minute, event.added_time),
     })) ?? null;
-  const forecast =
+
+  const forecast: TimelineMarker[] | null =
     match.prediction?.predicted_scorers?.map((goal) => ({
-      ...goal,
+      minute: goal.minute,
+      added_time: goal.added_time,
       kind: "goal",
       label: t("predictedGoal", { player: goal.player.name }),
       team: match[goal.team].short_name,
+      minuteText: formatMinute(goal.minute, goal.added_time),
     })) ?? null;
 
   return (
     <section className="detail-section" aria-labelledby="match-timeline">
       <h2 id="match-timeline">{t("timeline")}</h2>
       <div className="match-grid">
-        {timeline(
+        {timelineCard(
           t("recordedEvents"),
           recorded,
-          match.events.availability === "partial" ? t("partial") : undefined,
+          match.events.availability === "partial"
+            ? { text: t("partial"), tone: "neutral" }
+            : undefined,
         )}
-        {timeline(
+        {timelineCard(
           t("predictedGoals"),
           forecast,
-          showUnvalidatedScorers ? model("illustrative") : undefined,
+          showUnvalidatedScorers
+            ? { text: model("illustrative"), tone: "low" }
+            : undefined,
         )}
       </div>
     </section>

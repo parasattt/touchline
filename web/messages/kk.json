@@ -187,7 +187,15 @@
     "availability": "Ойыншылардың қатысуы",
     "injuries": "Жарақаттар",
     "suspensions": "Дисквалификациялар",
-    "estimated": "Шамамен бағаланған деректер"
+    "estimated": "Шамамен бағаланған деректер",
+    "breadcrumb": "Навигация жолы",
+    "matchweekNav": "Тур ішіндегі шарлау",
+    "miniScoreboard": "Матчтың қысқаша таблосы",
+    "prevMatchAria": "Алдыңғы матч: {home} – {away}",
+    "nextMatchAria": "Келесі матч: {home} – {away}",
+    "topScorelines": "Ең ықтимал есеп нұсқалары",
+    "moreThisMatchweek": "Осы турдың басқа болжамдары",
+    "allPredictions": "Барлық болжамдар"
   },
   "History": {
     "browse": "Лигаларды шолу",

@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { AnimatedBarSegment, Card, Pill } from "@/components/design-system";
 import type { Match } from "@/lib/data/types";
 
 export async function MatchMetrics({
@@ -42,19 +43,32 @@ export async function MatchMetrics({
     partial = false,
   ) {
     return (
-      <div className="score-panel">
-        <h3 className="font-semibold">{title}</h3>
-        {partial && <p className="empty-detail">{t("partial")}</p>}
+      <Card className="p-4 sm:p-5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-base font-bold text-foreground">
+            {title}
+          </h3>
+          {partial && <Pill tone="neutral">{t("partial")}</Pill>}
+        </div>
         {values ? (
           <dl className="match-metric">
             {(["home", "away"] as const).map((side) => (
               <div key={side}>
-                <dt>{match[side].short_name}</dt>
+                <dt className="flex items-baseline justify-between gap-2">
+                  <span>{match[side].short_name}</span>
+                  <strong className="font-display text-sm text-foreground">
+                    {format.format(values[side])}
+                  </strong>
+                </dt>
                 <dd>
-                  {format.format(values[side])}
                   <div aria-hidden="true" className="match-metric-track">
-                    <span
-                      style={{ width: `${(100 * values[side]) / scale}%` }}
+                    <AnimatedBarSegment
+                      share={(100 * values[side]) / scale}
+                      className={
+                        side === "home"
+                          ? "block h-full rounded-full bg-[var(--prob-home)]"
+                          : "block h-full rounded-full bg-[var(--prob-away)]"
+                      }
                     />
                   </div>
                 </dd>
@@ -64,17 +78,21 @@ export async function MatchMetrics({
         ) : (
           <p className="empty-detail">{f("unavailable")}</p>
         )}
-      </div>
+      </Card>
     );
   }
 
   function playerMetrics(title: string, coverage: typeof playerXg) {
     return (
-      <div className="score-panel">
-        <h3 className="font-semibold">{title}</h3>
-        {coverage.availability === "partial" && (
-          <p className="empty-detail">{t("partial")}</p>
-        )}
+      <Card className="p-4 sm:p-5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-base font-bold text-foreground">
+            {title}
+          </h3>
+          {coverage.availability === "partial" && (
+            <Pill tone="neutral">{t("partial")}</Pill>
+          )}
+        </div>
         {coverage.values?.length ? (
           <ul className="match-players">
             {coverage.values.map(({ player, team, value }) => (
@@ -91,20 +109,24 @@ export async function MatchMetrics({
             {coverage.values ? t("noPlayers") : f("unavailable")}
           </p>
         )}
-      </div>
+      </Card>
     );
   }
 
   function absences(title: string, coverage: typeof injuries) {
     return (
-      <div className="score-panel">
-        <h3 className="font-semibold">{title}</h3>
-        {coverage.availability === "estimated" && (
-          <p className="match-chip">{t("estimated")}</p>
-        )}
-        {coverage.availability === "partial" && (
-          <p className="empty-detail">{t("partial")}</p>
-        )}
+      <Card className="p-4 sm:p-5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-base font-bold text-foreground">
+            {title}
+          </h3>
+          {coverage.availability === "estimated" && (
+            <Pill tone="low">{t("estimated")}</Pill>
+          )}
+          {coverage.availability === "partial" && (
+            <Pill tone="neutral">{t("partial")}</Pill>
+          )}
+        </div>
         {coverage.values?.length ? (
           <ul className="match-players">
             {coverage.values.map(({ player, team }) => (
@@ -119,7 +141,7 @@ export async function MatchMetrics({
             {coverage.values ? t("noPlayers") : f("unavailable")}
           </p>
         )}
-      </div>
+      </Card>
     );
   }
 

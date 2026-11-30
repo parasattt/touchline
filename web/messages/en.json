@@ -187,7 +187,15 @@
     "availability": "Player availability",
     "injuries": "Injuries",
     "suspensions": "Suspensions",
-    "estimated": "Estimated"
+    "estimated": "Estimated",
+    "breadcrumb": "Breadcrumb",
+    "matchweekNav": "Matchweek navigation",
+    "miniScoreboard": "Match summary bar",
+    "prevMatchAria": "Previous match: {home} vs {away}",
+    "nextMatchAria": "Next match: {home} vs {away}",
+    "topScorelines": "Top scoreline probabilities",
+    "moreThisMatchweek": "More predictions this matchweek",
+    "allPredictions": "All predictions"
   },
   "History": {
     "browse": "Browse leagues",
