@@ -216,6 +216,7 @@ export default async function LeaguePage({
                 <span>{t("season")}</span>
                 <span className="tactile-select-wrap">
                   <select
+                    key={season ?? "none"}
                     name="season"
                     defaultValue={season}
                     className="tactile-select appearance-none"
@@ -235,6 +236,7 @@ export default async function LeaguePage({
                 <span>{t("week")}</span>
                 <span className="tactile-select-wrap">
                   <select
+                    key={`${season ?? "none"}-${selected?.matchweek ?? "none"}`}
                     name="week"
                     defaultValue={selected?.matchweek}
                     disabled={!weeks.length}
