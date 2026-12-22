@@ -66,9 +66,8 @@ jobs:
           path: |
             data/raw
             data/db
-          key: touchline-data-matchday-${{ github.run_id }}
+          key: touchline-data-${{ github.run_id }}
           restore-keys: |
-            touchline-data-matchday-
             touchline-data-
 
       - name: Resolve reference UTC date
