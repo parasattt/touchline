@@ -282,6 +282,7 @@ def test_transfermarkt_adapter_filters_relegated_clubs_and_dedups_moved_managers
         "IT1,2024-05-19,Frosinone,Eusebio Di Francesco,Udinese,Fabio Cannavaro\n"
         "IT1,2025-05-25,Venezia,Eusebio Di Francesco,Juventus,Igor Tudor\n"
         "IT1,2026-05-24,Lecce,Eusebio Di Francesco,Inter Milan,Cristian Chivu\n"
+        "CL,2026-03-10,SL Benfica,Bruno Lage,Sportklub Puntigamer Sturm Graz,Juergen Saeumel\n"
     )
     settings = Settings(
         db_path=tmp_path / "t.sqlite",
@@ -301,9 +302,10 @@ def test_transfermarkt_adapter_filters_relegated_clubs_and_dedups_moved_managers
     try:
         recs = adapter.fetch_latest_historical_coaches()
         by_club = {r.club_name: r.coach_name for r in recs}
-        # Frosinone (2024) & Venezia (2025) MUST be excluded; only Lecce (2026) kept!
+        # Frosinone (2024), Venezia (2025), and UEFA (CL) MUST be excluded; only Lecce/Inter kept!
         assert "Frosinone" not in by_club
         assert "Venezia" not in by_club
+        assert "SL Benfica" not in by_club
         assert by_club["Lecce"] == "Eusebio Di Francesco"
         assert by_club["Inter Milan"] == "Cristian Chivu"
     finally:
