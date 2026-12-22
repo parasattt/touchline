@@ -48,7 +48,7 @@ CALIBRATION_BUCKETS: tuple[tuple[str, float, float], ...] = (
     (">=75", 0.75, 1.000001),
 )
 TOP5_LEAGUE_CODES: tuple[str, ...] = ("PL", "PD", "BL1", "SA", "FL1")
-MODEL_CARD_CACHE_VERSION = "v1.1-a17"
+MODEL_CARD_CACHE_VERSION = "v1.1-a26"
 
 
 def _season_to_contract(season_id: str) -> str:

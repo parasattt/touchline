@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+import penaltyblog.models as pbm
 import pytest
 from touchline.models.dixon_coles import (
     EloOutcomeModel,
@@ -11,8 +12,11 @@ from touchline.models.dixon_coles import (
     TouchlineDixonColesModel,
     TrainingMatch,
     XgRateModel,
+    _grid_to_prediction,
+    select_outcome_aligned_scoreline,
     validate_single_xg_source,
 )
+from touchline.models.metrics import OutcomeProbs, match_outcome
 
 
 def _make_synthetic_league(
@@ -167,3 +171,49 @@ def test_bivariate_poisson_comparison_variant_obeys_invariants() -> None:
     pred.probabilities.validate(tol=1e-6)
     assert pred.probabilities.home_win > pred.probabilities.away_win
     assert pred.model_name == "bivariate_poisson"
+
+
+def test_outcome_aligned_scoreline_eliminates_clear_favorite_draw_contradictions() -> None:
+    """When a clear favorite has 1-1 as raw Poisson mode, predicted_score aligns with favorite."""
+    # mu_h=1.11, mu_a=1.56 mimics Everton vs Liverpool (away_win ~47%, draw ~27%, mode=1-1)
+    grid = pbm.create_dixon_coles_grid(1.11, 1.56, rho=-0.06, max_goals=11)
+    pred = _grid_to_prediction(
+        grid,
+        home_club_id="everton",
+        away_club_id="liverpool",
+        rho=-0.06,
+        model_name="touchline_hybrid_dc",
+        xg_source_used="football_data_co_uk",
+        dc_weight_used=0.65,
+        xg_weight_used=0.35,
+    )
+    assert pred.probabilities.away_win > pred.probabilities.home_win + 0.15
+    # top_scorelines stays strictly sorted descending by raw cell probability (1-1 first)
+    assert pred.top_scorelines[0][0] == (1, 1)
+    probs_top = [p for _, p in pred.top_scorelines]
+    assert probs_top == sorted(probs_top, reverse=True)
+    # Headline predicted_score aligns with favored away_win AND remains inside top_scorelines[:5]
+    assert match_outcome(*pred.predicted_score) == "away_win"
+    assert pred.predicted_score in [sc for sc, _ in pred.top_scorelines]
+
+
+def test_outcome_aligned_scoreline_keeps_draw_on_genuine_tossup() -> None:
+    """Dead-even fixtures (|H - A| <= 0.04, draw >= 0.25) preserve the draw scoreline mode."""
+    top_sl = (
+        ((1, 1), 0.132),
+        ((1, 0), 0.105),
+        ((0, 1), 0.101),
+        ((0, 0), 0.095),
+        ((2, 1), 0.084),
+    )
+    # Coin-flip: 37% home, 27% draw, 36% away -> keep 1-1
+    tossup = select_outcome_aligned_scoreline(OutcomeProbs(0.37, 0.27, 0.36), top_sl)
+    assert tossup == (1, 1)
+
+    # Clear edge: 44% home, 26% draw, 30% away -> align to highest-prob home win (1-0)
+    home_edge = select_outcome_aligned_scoreline(OutcomeProbs(0.44, 0.26, 0.30), top_sl)
+    assert home_edge == (1, 0)
+
+    # Clear edge: 29% home, 26% draw, 45% away -> align to highest-prob away win (0-1)
+    away_edge = select_outcome_aligned_scoreline(OutcomeProbs(0.29, 0.26, 0.45), top_sl)
+    assert away_edge == (0, 1)
