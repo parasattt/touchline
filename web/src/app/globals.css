@@ -207,7 +207,7 @@ body {
 }
 
 .nav-link {
-  @apply inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors;
+  @apply inline-flex min-h-10 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors lg:px-3.5;
 }
 
 .nav-link:hover {
@@ -1331,8 +1331,8 @@ input[type="search"]::-webkit-search-cancel-button {
   @apply grid gap-1 sm:grid-cols-2;
 }
 
-.league-result-teams a {
-  @apply flex min-h-11 min-w-0 items-center gap-2.5 text-sm font-semibold text-foreground hover:text-primary;
+.league-result-team {
+  @apply flex min-h-11 min-w-0 items-center gap-2.5 text-sm font-semibold text-foreground transition-colors group-hover:text-primary;
 }
 
 .league-result-teams .club-badge {
@@ -1344,7 +1344,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .league-result-pill {
-  @apply inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-surface/85 px-3 py-1.5 transition-colors hover:border-primary;
+  @apply inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-surface/85 px-3 py-1.5 transition-colors group-hover:border-primary;
 }
 
 .league-standings {

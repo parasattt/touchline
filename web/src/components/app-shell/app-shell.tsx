@@ -116,8 +116,8 @@ export function AppShell({
   return (
     <>
       <header className="site-header">
-        <div className="site-width flex items-center justify-between gap-2 py-2.5 sm:gap-4 sm:py-3">
-          <div className="flex min-w-0 items-center gap-4 lg:gap-6">
+        <div className="site-width flex items-center justify-between gap-2 py-2.5 sm:gap-3 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2.5 lg:gap-6">
             <Link href="/" className="brand" aria-label="Touchline">
               Touchline<span aria-hidden="true">.</span>
             </Link>
