@@ -55,7 +55,7 @@ class TransfermarktHistoricalAdapter:
         tm_to_comp = {
             c.transfermarkt_id: c.competition_id
             for c in COMPETITIONS_BY_ID.values()
-            if c.transfermarkt_id
+            if c.transfermarkt_id and c.competition_type == "league"
         }
         text = gzip.decompress(raw).decode("utf-8", errors="replace")
         reader = csv.DictReader(io.StringIO(text))
