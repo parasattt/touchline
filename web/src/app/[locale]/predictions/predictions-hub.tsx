@@ -92,13 +92,9 @@ export function PredictionsHub({
   );
 
   const leagueCounts = useMemo(() => {
-    const counts: Record<LeagueCode, number> = {
-      PL: 0,
-      PD: 0,
-      BL1: 0,
-      SA: 0,
-      FL1: 0,
-    };
+    const counts = Object.fromEntries(
+      leagueCodes.map((code) => [code, 0]),
+    ) as Record<LeagueCode, number>;
     for (const item of fixtures) {
       counts[item.competition_id] += 1;
     }

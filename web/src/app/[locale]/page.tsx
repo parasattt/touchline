@@ -16,7 +16,12 @@ import { LeagueLogo } from "@/components/league-logo";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { readHomeData } from "@/lib/data/home";
-import { leagueCodes, type LeagueCode } from "@/lib/data/server";
+import {
+  domesticLeagueCodes,
+  europeanCupCodes,
+  leagueCodes,
+  type LeagueCode,
+} from "@/lib/data/server";
 import { leagueStyleVars, leagueThemes } from "@/lib/league-theme";
 import { getMatchCardLabels } from "@/lib/match-card-labels";
 import { pageMetadata } from "@/lib/seo";
@@ -260,7 +265,7 @@ export default async function LocalePage({
         </div>
 
         <ul className="league-tiles">
-          {leagueCodes.map((code) => {
+          {domesticLeagueCodes.map((code) => {
             const count = leagueCounts[code];
             const theme = leagueThemes[code];
             return (
@@ -293,6 +298,60 @@ export default async function LocalePage({
                   </span>
                   {count > 0 && (
                     <span className="relative mt-1 block text-xs text-muted-foreground">
+                      {t("leagueUpcoming", { count })}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="home-section" aria-labelledby="home-european-cups">
+        <div className="mb-4">
+          <h2 id="home-european-cups" className="!mb-1">
+            {t("europeanCups")}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {t("europeanCupsSubtitle")}
+          </p>
+        </div>
+
+        <ul className="grid gap-3.5 sm:grid-cols-3">
+          {europeanCupCodes.map((code) => {
+            const count = leagueCounts[code];
+            const theme = leagueThemes[code];
+            return (
+              <li key={code}>
+                <Link
+                  href={`/leagues/${code}`}
+                  className="league-tile-card league-themed group !min-h-36"
+                  style={leagueStyleVars(code) as CSSProperties}
+                >
+                  <span className="league-tile-strip" aria-hidden="true" />
+                  <span className="league-tile-glow" aria-hidden="true" />
+                  <span className="relative flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2.5">
+                      <LeagueLogo
+                        code={code}
+                        className="size-11 rounded-xl p-1.5 transition-transform duration-200 group-hover:scale-105"
+                      />
+                      <span className="league-code-chip">
+                        {theme.shortLabel}
+                      </span>
+                    </span>
+                    <ArrowUpRight
+                      size={18}
+                      aria-hidden="true"
+                      className="text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
+                    />
+                  </span>
+                  <span className="relative mt-4 block font-display text-lg font-extrabold tracking-tight text-foreground sm:text-xl">
+                    {leagues[code]}
+                  </span>
+                  {count > 0 && (
+                    <span className="relative mt-1 block text-xs font-medium text-muted-foreground">
                       {t("leagueUpcoming", { count })}
                     </span>
                   )}

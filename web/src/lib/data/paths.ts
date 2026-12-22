@@ -4,7 +4,7 @@ export type RootKind = "meta" | "clubs-index" | "accuracy" | "model-card";
 
 const slug = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const id = "[A-Za-z0-9][A-Za-z0-9_-]{0,127}";
-const league = "PL|PD|BL1|SA|FL1";
+const league = "PL|PD|BL1|SA|FL1|CL|EL|ECL";
 const season = "[0-9]{4}-[0-9]{4}";
 const week = "[1-9][0-9]*";
 const end = "(?![\\s\\S])";

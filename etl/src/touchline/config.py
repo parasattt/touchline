@@ -129,6 +129,63 @@ TOP5_COMPETITIONS: tuple[CompetitionConfig, ...] = (
     ),
 )
 
+# UEFA European Club Competitions (League Phase + Knockouts via ESPN Public API)
+UEFA_COMPETITIONS: tuple[CompetitionConfig, ...] = (
+    CompetitionConfig(
+        competition_id="uefa-champions-league",
+        code="CL",
+        name="UEFA Champions League",
+        country="Europe",
+        country_code="EUR",
+        competition_type="european_cup",
+        tier=1,
+        football_data_co_uk_code="",
+        football_data_org_code="CL",
+        espn_slug="uefa.champions",
+        openfootball_file=None,
+        fotmob_id=42,
+        transfermarkt_id="CL",
+        understat_slug=None,
+        yellow_suspension_threshold=3,
+    ),
+    CompetitionConfig(
+        competition_id="uefa-europa-league",
+        code="EL",
+        name="UEFA Europa League",
+        country="Europe",
+        country_code="EUR",
+        competition_type="european_cup",
+        tier=1,
+        football_data_co_uk_code="",
+        football_data_org_code=None,
+        espn_slug="uefa.europa",
+        openfootball_file=None,
+        fotmob_id=73,
+        transfermarkt_id="EL",
+        understat_slug=None,
+        yellow_suspension_threshold=3,
+    ),
+    CompetitionConfig(
+        competition_id="uefa-conference-league",
+        code="ECL",
+        name="UEFA Conference League",
+        country="Europe",
+        country_code="EUR",
+        competition_type="european_cup",
+        tier=1,
+        football_data_co_uk_code="",
+        football_data_org_code=None,
+        espn_slug="uefa.europa.conf",
+        openfootball_file=None,
+        fotmob_id=10216,
+        transfermarkt_id="UCOL",
+        understat_slug=None,
+        yellow_suspension_threshold=3,
+    ),
+)
+
+PRIMARY_COMPETITIONS: tuple[CompetitionConfig, ...] = TOP5_COMPETITIONS + UEFA_COMPETITIONS
+
 # Second divisions included strictly for chronological Club Elo calculation (promoted clubs!)
 TIER2_ELO_COMPETITIONS: tuple[CompetitionConfig, ...] = (
     CompetitionConfig(
@@ -213,10 +270,10 @@ TIER2_ELO_COMPETITIONS: tuple[CompetitionConfig, ...] = (
     ),
 )
 
-ALL_COMPETITIONS: tuple[CompetitionConfig, ...] = TOP5_COMPETITIONS + TIER2_ELO_COMPETITIONS
+ALL_COMPETITIONS: tuple[CompetitionConfig, ...] = PRIMARY_COMPETITIONS + TIER2_ELO_COMPETITIONS
 COMPETITIONS_BY_ID: dict[str, CompetitionConfig] = {c.competition_id: c for c in ALL_COMPETITIONS}
 COMPETITIONS_BY_FDCU: dict[str, CompetitionConfig] = {
-    c.football_data_co_uk_code: c for c in ALL_COMPETITIONS
+    c.football_data_co_uk_code: c for c in ALL_COMPETITIONS if c.football_data_co_uk_code
 }
 COMPETITIONS_BY_FDORG: dict[str, CompetitionConfig] = {
     c.football_data_org_code: c for c in TOP5_COMPETITIONS if c.football_data_org_code

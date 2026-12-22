@@ -19,7 +19,8 @@ import { readLeagueCalendar } from "@/lib/data/league-calendar";
 import { isLeagueCode, parseMatchweek } from "@/lib/data/paths";
 import {
   createExportStore,
-  leagueCodes,
+  domesticLeagueCodes,
+  europeanCupCodes,
   readAvailableExport,
 } from "@/lib/data/server";
 import { calculateStandings } from "@/lib/league-standings";
@@ -82,10 +83,16 @@ export default async function LeaguePage({
 
   const isLatestSeason = Boolean(season && seasons[0] === season);
 
+  const leaguePhaseCap =
+    code === "CL" || code === "EL" ? 8 : code === "ECL" ? 6 : null;
   const standings = selected
     ? calculateStandings(
         weeks
-          .filter((week) => week.matchweek <= selected.matchweek)
+          .filter(
+            (week) =>
+              week.matchweek <= selected.matchweek &&
+              (leaguePhaseCap === null || week.matchweek <= leaguePhaseCap),
+          )
           .flatMap((week) => week.matches),
       )
     : [];
@@ -96,7 +103,23 @@ export default async function LeaguePage({
   return (
     <article className="editorial-page space-y-7">
       <nav aria-label={t("browse")} className="league-nav">
-        {leagueCodes.map((item) => (
+        {domesticLeagueCodes.map((item) => (
+          <Link
+            href={`/leagues/${item}`}
+            aria-current={item === code ? "page" : undefined}
+            key={item}
+            className="league-nav-chip league-themed"
+            style={leagueStyleVars(item) as CSSProperties}
+          >
+            <LeagueLogo code={item} className="size-5 rounded-full p-0.5" />
+            <span>{league(item)}</span>
+          </Link>
+        ))}
+        <span
+          aria-hidden="true"
+          className="hidden h-7 w-px self-center bg-border/80 sm:inline-block"
+        />
+        {europeanCupCodes.map((item) => (
           <Link
             href={`/leagues/${item}`}
             aria-current={item === code ? "page" : undefined}

@@ -38,6 +38,7 @@ export type PredictionsStoreReader = {
   readMeta: () => ExportData["meta"] | null;
   readClub: (slug: string) => ExportData["club"] | null;
   readMatch: (id: string) => Match | null;
+  readExtraFixtures?: () => Fixture[];
 };
 
 type ClubUpcomingEntry = ExportData["club"]["next_fixtures"][number];
@@ -150,6 +151,14 @@ export function loadUpcomingPredictions(reader: PredictionsStoreReader) {
       ) {
         deduped.set(upcoming.fixture.id, upcoming);
       }
+    }
+  }
+
+  for (const fixture of reader.readExtraFixtures?.() ?? []) {
+    if (fixture.status !== "scheduled" && fixture.status !== "postponed")
+      continue;
+    if (!deduped.has(fixture.id)) {
+      deduped.set(fixture.id, { fixture, prediction_preview: null });
     }
   }
 

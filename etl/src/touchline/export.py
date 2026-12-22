@@ -15,7 +15,7 @@ from touchline.config import (
     CURRENT_SEASON,
     DATA_DIR,
     HISTORY_SEASONS,
-    TOP5_COMPETITIONS,
+    PRIMARY_COMPETITIONS,
 )
 from touchline.db.store import TouchlineStore
 from touchline.models.evaluate import (
@@ -56,10 +56,18 @@ def sanitize_contract_id(raw: str) -> str:
     return cleaned[:128]
 
 
-def export_match_id(comp_code: str, season_id: str, home_club_id: str, away_club_id: str) -> str:
+def export_match_id(
+    comp_code: str,
+    season_id: str,
+    home_club_id: str,
+    away_club_id: str,
+    *,
+    suffix: str = "",
+) -> str:
     """Deterministic URL- and contract-safe match ID."""
+    tail = f"_{suffix}" if suffix else ""
     return sanitize_contract_id(
-        f"{comp_code}_{season_to_contract(season_id)}_{home_club_id}_vs_{away_club_id}"
+        f"{comp_code}_{season_to_contract(season_id)}_{home_club_id}_vs_{away_club_id}{tail}"
     )
 
 
@@ -341,7 +349,7 @@ def export_static_site(
     current_matches_by_club: dict[str, list[dict[str, Any]]] = defaultdict(list)
     current_match_meta: dict[str, dict[str, Any]] = {}
 
-    for comp in TOP5_COMPETITIONS:
+    for comp in PRIMARY_COMPETITIONS:
         for season_id in matchweek_seasons:
             raw_rows = [
                 dict(r)
@@ -375,12 +383,14 @@ def export_static_site(
                     if status == "finished"
                     else None
                 )
-                mid_export = export_match_id(comp.code, season_id, h_id, a_id)
-                mw = mw_map[str(r["match_id"])]
+                db_mid_str = str(r["match_id"])
+                ko_suffix = "ko" if db_mid_str.endswith(":ko") else ""
+                mid_export = export_match_id(comp.code, season_id, h_id, a_id, suffix=ko_suffix)
+                mw = mw_map[db_mid_str]
                 fixture = {
                     "id": mid_export,
                     "competition_id": comp.code,
-                    "competition_type": "league",
+                    "competition_type": comp.competition_type,
                     "season": contract_season,
                     "matchweek": mw,
                     "status": status,
@@ -397,7 +407,7 @@ def export_static_site(
                     current_matches_by_club[h_id].append(fixture)
                     current_matches_by_club[a_id].append(fixture)
                 if season_id in match_detail_seasons:
-                    current_match_meta[str(r["match_id"])] = {
+                    current_match_meta[db_mid_str] = {
                         "fixture": fixture,
                         "home_id": h_id,
                         "away_id": a_id,
@@ -409,7 +419,7 @@ def export_static_site(
                     {
                         "schema_version": 1,
                         "competition_id": comp.code,
-                        "competition_type": "league",
+                        "competition_type": comp.competition_type,
                         "season": contract_season,
                         "matchweek": mw,
                         "matches": fixtures,
@@ -417,15 +427,23 @@ def export_static_site(
                 )
                 written["matchweeks"] += 1
 
-    # 6. Export club/{slug}.json for all 96 active 2026/27 clubs
+    # 6. Export club/{slug}.json for all active 2026/27 clubs (Top-5 + participating UEFA clubs)
     contract_cur_season = season_to_contract(current_season)
-    for comp in TOP5_COMPETITIONS:
+    for comp in PRIMARY_COMPETITIONS:
         comp_clubs = active_clubs_by_comp.get(comp.competition_id, [])
-        standings = _compute_standings(
-            current_fixtures_by_comp.get(comp.competition_id, []),
-            comp_clubs,
-            now_utc,
+        comp_fixtures = current_fixtures_by_comp.get(comp.competition_id, [])
+        # Include all clubs participating in the competition for accurate 36-club UEFA standings
+        standings_clubs = list(
+            dict.fromkeys(
+                comp_clubs
+                + [
+                    cid
+                    for f in comp_fixtures
+                    for cid in (str(f["home"]["id"]), str(f["away"]["id"]))
+                ]
+            )
         )
+        standings = _compute_standings(comp_fixtures, standings_clubs, now_utc)
         for cid in comp_clubs:
             club_fixtures = current_matches_by_club.get(cid, [])
             finished = sorted(

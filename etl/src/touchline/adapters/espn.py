@@ -104,7 +104,12 @@ def _map_espn_status(status_obj: dict[str, Any]) -> str:
     st_type = status_obj.get("type") or {}
     name = str(st_type.get("name") or "")
     state = str(st_type.get("state") or "")
-    if st_type.get("completed") or name in {"STATUS_FULL_TIME", "STATUS_FINAL"}:
+    if st_type.get("completed") or name in {
+        "STATUS_FULL_TIME",
+        "STATUS_FINAL",
+        "STATUS_FINAL_AET",
+        "STATUS_FINAL_PEN",
+    }:
         return "FINISHED"
     if "POSTPONED" in name:
         return "POSTPONED"
@@ -399,6 +404,7 @@ class EspnAdapter:
         ttl = 3600.0 * 24 if season_id == CURRENT_SEASON else None
         data = self._http.get_json(
             f"{BASE_URL}/{comp.espn_slug}/teams",
+            params={"limit": 100},
             cache_key=f"teams_{comp.espn_slug}_{season_id}",
             ttl_seconds=ttl,
         )
@@ -426,12 +432,111 @@ class EspnAdapter:
             )
         return clubs
 
+    def _parse_scoreboard_events(
+        self,
+        day_data: dict[str, Any],
+        *,
+        competition_id: str,
+        competition_type: str,
+        season_id: str,
+        expected_season_year: int | None = None,
+    ) -> list[RawFixture]:
+        fixtures: list[RawFixture] = []
+        for ev in day_data.get("events") or []:
+            if expected_season_year is not None:
+                ev_year = (ev.get("season") or {}).get("year")
+                if ev_year != expected_season_year:
+                    continue
+            comps = ev.get("competitions") or []
+            if not comps:
+                continue
+            c0 = comps[0]
+            competitors = c0.get("competitors") or []
+            home = next((x for x in competitors if x.get("homeAway") == "home"), None)
+            away = next((x for x in competitors if x.get("homeAway") == "away"), None)
+            if not home or not away:
+                continue
+            home_name = str((home.get("team") or {}).get("displayName") or "").strip()
+            away_name = str((away.get("team") or {}).get("displayName") or "").strip()
+            if (
+                not home_name
+                or not away_name
+                or home_name.upper() == "TBD"
+                or away_name.upper() == "TBD"
+            ):
+                continue
+            kickoff = str(ev.get("date") or "")
+            if len(kickoff) < 10:
+                continue
+            if kickoff.endswith("Z") and len(kickoff) == 17:
+                kickoff = kickoff[:-1] + ":00Z"
+            status = _map_espn_status(c0.get("status") or ev.get("status") or {})
+            h_score_raw = home.get("score")
+            a_score_raw = away.get("score")
+            h_goals = (
+                int(h_score_raw)
+                if status in {"FINISHED", "IN_PLAY"} and str(h_score_raw).isdigit()
+                else None
+            )
+            a_goals = (
+                int(a_score_raw)
+                if status in {"FINISHED", "IN_PLAY"} and str(a_score_raw).isdigit()
+                else None
+            )
+            venue = (c0.get("venue") or {}).get("fullName")
+            fixtures.append(
+                RawFixture(
+                    source=self.source_name,
+                    source_match_id=str(ev["id"]),
+                    competition_id=competition_id,
+                    competition_type=competition_type,
+                    season_id=season_id,
+                    matchweek=None,
+                    kickoff_utc=kickoff,
+                    match_date=kickoff[:10],
+                    status=status,
+                    home_team=home_name,
+                    away_team=away_name,
+                    home_team_source_id=str((home.get("team") or {}).get("id") or "") or None,
+                    away_team_source_id=str((away.get("team") or {}).get("id") or "") or None,
+                    home_goals=h_goals,
+                    away_goals=a_goals,
+                    venue=venue,
+                )
+            )
+        return fixtures
+
     def fetch_fixtures(self, competition_id: str, season_id: str) -> list[RawFixture]:
-        """Fetch full-season fixture calendar via ESPN scoreboard calendar dates."""
+        """Fetch full-season fixture calendar via ESPN scoreboard endpoints."""
         comp = COMPETITIONS_BY_ID[competition_id]
         if not comp.espn_slug:
             return []
         start_yr = season_to_start_year(season_id)
+
+        # UEFA cups return round-structured calendars; annual ?dates=YYYY&limit=500 across
+        # both start_yr and start_yr+1 captures every league-phase & knockout fixture cleanly.
+        if comp.competition_type == "european_cup":
+            ttl = 600.0 if season_id == CURRENT_SEASON else None
+            by_id: dict[str, RawFixture] = {}
+            for cal_year in (start_yr, start_yr + 1):
+                year_data = self._http.get_json(
+                    f"{BASE_URL}/{comp.espn_slug}/scoreboard",
+                    params={"dates": str(cal_year), "limit": 500},
+                    cache_key=f"sb_year_{comp.espn_slug}_{season_id}_{cal_year}",
+                    ttl_seconds=ttl,
+                )
+                if not isinstance(year_data, dict):
+                    continue
+                for fx in self._parse_scoreboard_events(
+                    year_data,
+                    competition_id=competition_id,
+                    competition_type=comp.competition_type,
+                    season_id=season_id,
+                    expected_season_year=start_yr,
+                ):
+                    by_id[fx.source_match_id] = fx
+            return sorted(by_id.values(), key=lambda f: (f.kickoff_utc, f.source_match_id))
+
         cal_probe_date = f"{start_yr}0815"
         cal_ttl = 3600.0 * 6 if season_id == CURRENT_SEASON else None
         cal_data = self._http.get_json(
@@ -463,65 +568,20 @@ class EspnAdapter:
             )
             if not isinstance(day_data, dict):
                 return []
-            day_fixtures: list[RawFixture] = []
-            for ev in day_data.get("events") or []:
-                comps = ev.get("competitions") or []
-                if not comps:
-                    continue
-                c0 = comps[0]
-                competitors = c0.get("competitors") or []
-                home = next((x for x in competitors if x.get("homeAway") == "home"), None)
-                away = next((x for x in competitors if x.get("homeAway") == "away"), None)
-                if not home or not away:
-                    continue
-                kickoff = str(ev.get("date") or "")
-                if len(kickoff) < 10:
-                    continue
-                if kickoff.endswith("Z") and len(kickoff) == 17:
-                    kickoff = kickoff[:-1] + ":00Z"
-                status = _map_espn_status(c0.get("status") or ev.get("status") or {})
-                h_score_raw = home.get("score")
-                a_score_raw = away.get("score")
-                h_goals = (
-                    int(h_score_raw)
-                    if status in {"FINISHED", "IN_PLAY"} and str(h_score_raw).isdigit()
-                    else None
-                )
-                a_goals = (
-                    int(a_score_raw)
-                    if status in {"FINISHED", "IN_PLAY"} and str(a_score_raw).isdigit()
-                    else None
-                )
-                venue = (c0.get("venue") or {}).get("fullName")
-                day_fixtures.append(
-                    RawFixture(
-                        source=self.source_name,
-                        source_match_id=str(ev["id"]),
-                        competition_id=competition_id,
-                        competition_type=comp.competition_type,
-                        season_id=season_id,
-                        matchweek=None,
-                        kickoff_utc=kickoff,
-                        match_date=kickoff[:10],
-                        status=status,
-                        home_team=str((home.get("team") or {}).get("displayName") or ""),
-                        away_team=str((away.get("team") or {}).get("displayName") or ""),
-                        home_team_source_id=str((home.get("team") or {}).get("id") or "") or None,
-                        away_team_source_id=str((away.get("team") or {}).get("id") or "") or None,
-                        home_goals=h_goals,
-                        away_goals=a_goals,
-                        venue=venue,
-                    )
-                )
-            return day_fixtures
+            return self._parse_scoreboard_events(
+                day_data,
+                competition_id=competition_id,
+                competition_type=comp.competition_type,
+                season_id=season_id,
+            )
 
-        by_id: dict[str, RawFixture] = {}
+        by_id_dom: dict[str, RawFixture] = {}
         with ThreadPoolExecutor(max_workers=self._max_workers) as pool:
             futs = [pool.submit(_fetch_date, d) for d in match_dates]
             for fut in as_completed(futs):
                 for fx in fut.result():
-                    by_id[fx.source_match_id] = fx
-        return sorted(by_id.values(), key=lambda f: (f.kickoff_utc, f.source_match_id))
+                    by_id_dom[fx.source_match_id] = fx
+        return sorted(by_id_dom.values(), key=lambda f: (f.kickoff_utc, f.source_match_id))
 
     def fetch_match_detail(
         self, competition_id: str, source_match_id: str, *, is_completed: bool

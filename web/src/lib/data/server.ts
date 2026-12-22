@@ -1,9 +1,12 @@
 import "server-only";
 
 export { createExportStore } from "./store.ts";
-export { leagueCodes } from "./types.ts";
+export { domesticLeagueCodes, europeanCupCodes, leagueCodes } from "./types.ts";
 export type {
   ClubRef,
+  CompetitionType,
+  DomesticLeagueCode,
+  EuropeanCupCode,
   ExportData,
   Fixture,
   LeagueCode,

@@ -21,7 +21,9 @@
     "predictedScore": "Predicted score",
     "predictionUnavailable": "Prediction not available.",
     "browsePredictions": "Browse predictions",
-    "heroEyebrow": "Top 5 European Leagues",
+    "heroEyebrow": "Top 5 Leagues & UEFA Cups",
+    "europeanCups": "UEFA European competitions",
+    "europeanCupsSubtitle": "Champions League, Europa League, and Conference League fixtures, standings, and forecasts.",
     "nextUp": "Next up",
     "nextUpSubtitle": "Upcoming match forecasts across Europe’s top five leagues — click any match for full analysis.",
     "leaguesSubtitle": "Browse matchweek calendars, results, and standings.",
@@ -100,7 +102,10 @@
     "PD": "La Liga",
     "BL1": "Bundesliga",
     "SA": "Serie A",
-    "FL1": "Ligue 1"
+    "FL1": "Ligue 1",
+    "CL": "Champions League",
+    "EL": "Europa League",
+    "ECL": "Conference League"
   },
   "Fixture": {
     "unavailable": "Not available",

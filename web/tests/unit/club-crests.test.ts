@@ -8,8 +8,8 @@ import { getLeagueLogoPath } from "../../src/lib/league-logos";
 const publicDir = path.resolve(import.meta.dirname, "../../public");
 
 describe("club and league crest assets", () => {
-  it("maps top European clubs to existing self-hosted WebP crests", () => {
-    expect(CLUB_CREST_COUNT).toBeGreaterThanOrEqual(96);
+  it("maps top European and UEFA clubs to existing self-hosted WebP crests", () => {
+    expect(CLUB_CREST_COUNT).toBeGreaterThanOrEqual(200);
     for (const id of [
       "arsenal",
       "real-madrid",
@@ -17,6 +17,11 @@ describe("club and league crest assets", () => {
       "bayern-munich",
       "inter-milan",
       "paris-sg",
+      "benfica",
+      "ajax-amsterdam",
+      "fc-porto",
+      "galatasaray",
+      "kairat-almaty",
     ]) {
       const crestPath = getClubCrestPath(id);
       expect(crestPath).toBe(`/crests/${id}.webp`);
@@ -30,7 +35,17 @@ describe("club and league crest assets", () => {
     expect(getClubCrestPath("unknown-club", "still-unknown")).toBeNull();
   });
 
-  it("maps all five leagues to existing WebP logos", () => {
+  it("maps all eight competitions (Top-5 + UEFA) to existing WebP logos", () => {
+    expect(leagueCodes).toEqual([
+      "PL",
+      "PD",
+      "BL1",
+      "SA",
+      "FL1",
+      "CL",
+      "EL",
+      "ECL",
+    ]);
     for (const code of leagueCodes) {
       const logoPath = getLeagueLogoPath(code);
       expect(existsSync(path.join(publicDir, logoPath))).toBe(true);

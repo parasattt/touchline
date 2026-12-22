@@ -45,7 +45,7 @@ describe("public SEO metadata", () => {
     );
     const urls = new Set(sitemap.map(({ url }) => url));
     expect(urls.size).toBe(sitemap.length);
-    expect(urls.size).toBe(33);
+    expect(urls.size).toBe(42);
     for (const locale of ["en", "kk", "ru"]) {
       for (const path of [
         "",
@@ -58,6 +58,9 @@ describe("public SEO metadata", () => {
         "/leagues/BL1",
         "/leagues/SA",
         "/leagues/FL1",
+        "/leagues/CL",
+        "/leagues/EL",
+        "/leagues/ECL",
         "/matches/match-example-14",
       ]) {
         expect(urls.has(`${origin.origin}/${locale}${path}`)).toBe(true);
