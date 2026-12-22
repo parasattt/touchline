@@ -68,7 +68,7 @@ test("browses seasons and links to archived matches and clubs", async ({
 
   const matches = page.getByRole("region", { name: "Fixtures and results" });
   // Clicking directly on a club name in the fixtures list must open the match page, not the club page
-  await matches.getByText("Old Town FC").click();
+  await matches.getByText("Old Town FC", { exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Northbridge FC vs Old Town FC",
   );
