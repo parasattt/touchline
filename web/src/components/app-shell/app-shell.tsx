@@ -116,15 +116,15 @@ export function AppShell({
   return (
     <>
       <header className="site-header">
-        <div className="site-width flex items-center justify-between gap-2 py-2.5 sm:gap-3 sm:py-3">
-          <div className="flex min-w-0 items-center gap-2.5 lg:gap-6">
+        <div className="site-width flex items-center justify-between gap-1.5 px-3 py-2.5 sm:gap-2.5 sm:px-5 sm:py-3 lg:px-10">
+          <div className="flex min-w-0 items-center gap-1.5 lg:gap-5">
             <Link href="/" className="brand" aria-label="Touchline">
               Touchline<span aria-hidden="true">.</span>
             </Link>
 
             <nav
               aria-label={labels.primaryNav}
-              className="hidden items-center gap-1 md:flex"
+              className="hidden items-center gap-1 md:flex lg:gap-1.5"
             >
               <Link
                 href="/predictions"
@@ -158,17 +158,17 @@ export function AppShell({
             </nav>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={openSearch}
               className="search-trigger"
             >
               <Search size={15} aria-hidden="true" />
-              <span className="sr-only lg:not-sr-only">{labels.search}</span>
+              <span className="sr-only xl:not-sr-only">{labels.search}</span>
               <kbd
                 aria-hidden="true"
-                className="search-kbd hidden lg:inline-flex"
+                className="search-kbd hidden xl:inline-flex"
               >
                 /
               </kbd>
@@ -176,7 +176,7 @@ export function AppShell({
 
             <nav
               aria-label={labels.language}
-              className="flex items-center gap-0.5 sm:gap-1"
+              className="language-dock flex items-center gap-0.5"
             >
               {routing.locales.map((language) => (
                 <Link

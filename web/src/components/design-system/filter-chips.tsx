@@ -1,9 +1,12 @@
 "use client";
 
+import { m } from "framer-motion";
 import type { CSSProperties } from "react";
+import { LeagueLogo } from "@/components/league-logo";
 import type { LeagueCode } from "@/lib/data/types";
 import { leagueStyleVars } from "@/lib/league-theme";
 import { cn } from "@/lib/utils";
+import { motionTokens } from "./motion";
 
 export type FilterChipOption<T extends string = string> = {
   value: T;
@@ -37,28 +40,28 @@ export function FilterChips<T extends string>({
           ? (leagueStyleVars(option.league) as CSSProperties)
           : undefined;
         return (
-          <button
+          <m.button
             key={option.value}
             type="button"
             aria-pressed={active}
             onClick={() => onSelect(option.value)}
             style={style}
+            whileHover={{ y: -2 }}
+            whileTap={{ y: 2, scale: 0.96 }}
+            transition={motionTokens.springButton}
             className={cn("filter-chip", option.league && "league-themed")}
           >
             {option.league && (
-              <span
-                aria-hidden="true"
-                className="size-2 shrink-0 rounded-full"
-                style={{
-                  background: `linear-gradient(135deg, var(--league-from), var(--league-to))`,
-                }}
+              <LeagueLogo
+                code={option.league}
+                className="size-5 rounded-full p-0.5"
               />
             )}
             <span>{option.label}</span>
             {option.count !== undefined && (
               <span className="filter-chip-count">{option.count}</span>
             )}
-          </button>
+          </m.button>
         );
       })}
     </div>

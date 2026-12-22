@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CalendarRange, Search, Trophy, X } from "lucide-react";
+import { ArrowRight, CalendarRange, Search, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { ClubBadge } from "@/components/club-badge";
+import { LeagueLogo } from "@/components/league-logo";
 import { Link, useRouter } from "@/i18n/navigation";
 import { createClubSearch } from "@/lib/club-search";
 import {
@@ -228,29 +229,28 @@ export function CommandSearch({
               <p className="px-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                 {labels.quickLinks}
               </p>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <Link
                   href="/predictions"
                   onClick={onClose}
-                  className="flex min-h-11 items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/18"
+                  className="btn-3d-primary flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-bold"
                 >
                   <CalendarRange size={16} aria-hidden="true" />
                   <span className="flex-1">{labels.predictionsLink}</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </Link>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {leagueCodes.map((code) => (
                   <Link
                     key={code}
                     href={`/leagues/${code}`}
                     onClick={onClose}
-                    className="flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface/70 px-3 py-2 text-xs font-semibold text-foreground hover:border-primary"
+                    className="btn-3d-surface flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-foreground"
                   >
-                    <Trophy
-                      size={14}
-                      aria-hidden="true"
-                      className="shrink-0 text-primary"
+                    <LeagueLogo
+                      code={code}
+                      className="size-6 shrink-0 rounded-lg p-0.5"
                     />
                     <span className="truncate">{leagues[code]}</span>
                   </Link>

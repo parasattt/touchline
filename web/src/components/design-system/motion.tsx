@@ -13,15 +13,21 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export const motionTokens = {
-  fast: 0.18,
-  base: 0.32,
-  slow: 0.5,
+  fast: 0.16,
+  base: 0.3,
+  slow: 0.48,
   easeOut: [0.22, 1, 0.36, 1] as const,
   springCard: {
     type: "spring",
-    stiffness: 340,
-    damping: 28,
-    mass: 0.85,
+    stiffness: 380,
+    damping: 26,
+    mass: 0.8,
+  } satisfies Transition,
+  springButton: {
+    type: "spring",
+    stiffness: 520,
+    damping: 24,
+    mass: 0.65,
   } satisfies Transition,
 };
 
@@ -141,7 +147,8 @@ export function MotionCardFrame({
   return (
     <m.div
       className={className}
-      whileHover={{ y: -3 }}
+      whileHover={{ y: -5, scale: 1.01 }}
+      whileTap={{ y: 2, scale: 0.985 }}
       transition={motionTokens.springCard}
     >
       {children}

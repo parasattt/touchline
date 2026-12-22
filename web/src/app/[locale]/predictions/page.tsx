@@ -73,7 +73,8 @@ export default async function PredictionsPage({
 
   return (
     <article className="editorial-page space-y-6">
-      <header className="relative overflow-hidden rounded-3xl border border-border bg-card/75 p-5 sm:p-8">
+      <header className="predictions-hero ds-card relative overflow-hidden rounded-3xl p-5 sm:p-8">
+        <div className="predictions-hero-glow" aria-hidden="true" />
         <svg
           aria-hidden="true"
           viewBox="0 0 640 220"

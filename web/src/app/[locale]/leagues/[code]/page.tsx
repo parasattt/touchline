@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   CalendarRange,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -10,6 +11,7 @@ import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { ClubBadge } from "@/components/club-badge";
 import { Card, LocalTimeLabel } from "@/components/design-system";
+import { LeagueLogo } from "@/components/league-logo";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { archiveHref, type ArchiveQuery } from "@/lib/data/archive";
@@ -102,14 +104,7 @@ export default async function LeaguePage({
             className="league-nav-chip league-themed"
             style={leagueStyleVars(item) as CSSProperties}
           >
-            <span
-              aria-hidden="true"
-              className="size-2 shrink-0 rounded-full"
-              style={{
-                background:
-                  "linear-gradient(135deg, var(--league-from), var(--league-to))",
-              }}
-            />
+            <LeagueLogo code={item} className="size-5 rounded-full p-0.5" />
             <span>{league(item)}</span>
           </Link>
         ))}
@@ -154,28 +149,34 @@ export default async function LeaguePage({
         </svg>
 
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="ds-pill ds-pill-league league-themed">
-                {theme.shortLabel}
-              </span>
-              {season && (
-                <span className="ds-pill ds-pill-neutral">
-                  {season.replace("-", "/")}
+          <div className="flex items-center gap-4">
+            <LeagueLogo
+              code={code}
+              className="league-hero-logo size-14 shrink-0 rounded-2xl p-2 sm:size-16"
+            />
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="ds-pill ds-pill-league league-themed">
+                  {theme.shortLabel}
                 </span>
-              )}
-              {selected && (
-                <span className="ds-pill ds-pill-neutral">
-                  {f("week", { week: selected.matchweek })}
-                </span>
-              )}
+                {season && (
+                  <span className="ds-pill ds-pill-neutral">
+                    {season.replace("-", "/")}
+                  </span>
+                )}
+                {selected && (
+                  <span className="ds-pill ds-pill-neutral">
+                    {f("week", { week: selected.matchweek })}
+                  </span>
+                )}
+              </div>
+              <h1>{league(code)}</h1>
             </div>
-            <h1>{league(code)}</h1>
           </div>
 
           <Link
             href="/predictions"
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-full border border-primary/40 bg-primary/12 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/20 sm:self-auto"
+            className="btn-3d-primary inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-full px-5 text-sm font-bold sm:self-auto"
           >
             <CalendarRange size={15} aria-hidden="true" />
             <span>{t("viewPredictions")}</span>
@@ -189,47 +190,68 @@ export default async function LeaguePage({
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <form method="get" className="league-filters !mt-0">
               <label>
-                {t("season")}
-                <select name="season" defaultValue={season}>
-                  {seasons.map((item) => (
-                    <option value={item} key={item}>
-                      {item.replace("-", "/")}
-                    </option>
-                  ))}
-                </select>
+                <span>{t("season")}</span>
+                <span className="tactile-select-wrap">
+                  <select
+                    name="season"
+                    defaultValue={season}
+                    className="tactile-select appearance-none"
+                  >
+                    {seasons.map((item) => (
+                      <option value={item} key={item}>
+                        {item.replace("-", "/")}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="tactile-select-chevron" aria-hidden="true">
+                    <ChevronDown size={15} />
+                  </span>
+                </span>
               </label>
               <label>
-                {t("week")}
-                <select
-                  name="week"
-                  defaultValue={selected?.matchweek}
-                  disabled={!weeks.length}
-                >
-                  {weeks.map((item) => (
-                    <option value={item.matchweek} key={item.matchweek}>
-                      {f("week", { week: item.matchweek })}
-                    </option>
-                  ))}
-                </select>
+                <span>{t("week")}</span>
+                <span className="tactile-select-wrap">
+                  <select
+                    name="week"
+                    defaultValue={selected?.matchweek}
+                    disabled={!weeks.length}
+                    className="tactile-select appearance-none"
+                  >
+                    {weeks.map((item) => (
+                      <option value={item.matchweek} key={item.matchweek}>
+                        {f("week", { week: item.matchweek })}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="tactile-select-chevron" aria-hidden="true">
+                    <ChevronDown size={15} />
+                  </span>
+                </span>
               </label>
-              <button type="submit">{t("show")}</button>
+              <button type="submit" className="btn-3d-primary">
+                {t("show")}
+              </button>
             </form>
 
             {(prevWeek || nextWeek) && season && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 {prevWeek ? (
                   <Link
                     href={`/leagues/${code}?season=${season}&week=${prevWeek.matchweek}`}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-border bg-surface/80 px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
+                    className="btn-3d-surface group inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-foreground"
                   >
-                    <ChevronLeft size={15} aria-hidden="true" />
+                    <ChevronLeft
+                      size={15}
+                      aria-hidden="true"
+                      className="transition-transform group-hover:-translate-x-0.5"
+                    />
                     <span>{f("week", { week: prevWeek.matchweek })}</span>
                   </Link>
                 ) : (
                   <button
                     type="button"
                     disabled
-                    className="inline-flex min-h-11 cursor-not-allowed items-center gap-1 rounded-xl border border-dashed border-border bg-surface/50 px-3 text-xs text-muted-foreground"
+                    className="inline-flex min-h-11 cursor-not-allowed items-center gap-1.5 rounded-xl border border-dashed border-border bg-surface/50 px-3.5 text-xs text-muted-foreground opacity-65"
                   >
                     <ChevronLeft size={15} aria-hidden="true" />
                     <span>{t("prevWeek")}</span>
@@ -238,16 +260,20 @@ export default async function LeaguePage({
                 {nextWeek ? (
                   <Link
                     href={`/leagues/${code}?season=${season}&week=${nextWeek.matchweek}`}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-border bg-surface/80 px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
+                    className="btn-3d-surface group inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-foreground"
                   >
                     <span>{f("week", { week: nextWeek.matchweek })}</span>
-                    <ChevronRight size={15} aria-hidden="true" />
+                    <ChevronRight
+                      size={15}
+                      aria-hidden="true"
+                      className="transition-transform group-hover:translate-x-0.5"
+                    />
                   </Link>
                 ) : (
                   <button
                     type="button"
                     disabled
-                    className="inline-flex min-h-11 cursor-not-allowed items-center gap-1 rounded-xl border border-dashed border-border bg-surface/50 px-3 text-xs text-muted-foreground"
+                    className="inline-flex min-h-11 cursor-not-allowed items-center gap-1.5 rounded-xl border border-dashed border-border bg-surface/50 px-3.5 text-xs text-muted-foreground opacity-65"
                   >
                     <span>{t("nextWeek")}</span>
                     <ChevronRight size={15} aria-hidden="true" />
@@ -288,7 +314,11 @@ export default async function LeaguePage({
                       <div className="league-result-teams">
                         {[match.home, match.away].map((club) => (
                           <span key={club.id} className="league-result-team">
-                            <ClubBadge club={club} decorative />
+                            <ClubBadge
+                              club={club}
+                              decorative
+                              className="size-9"
+                            />
                             <span className="truncate">{club.name}</span>
                           </span>
                         ))}

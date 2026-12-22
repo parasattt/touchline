@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { ClubBadge } from "@/components/club-badge";
 import { Card, MatchCard } from "@/components/design-system";
+import { LeagueLogo } from "@/components/league-logo";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { clubAccent, clubSurfaces } from "@/lib/club-brand";
@@ -114,9 +115,13 @@ export default async function ClubPage({
                       ? archiveHref(`/leagues/${profile.league}`, archive)
                       : `/leagues/${profile.league}`
                   }
-                  className="ds-pill ds-pill-league league-themed hover:brightness-110"
+                  className="btn-3d-surface ds-pill ds-pill-league league-themed !py-1"
                   style={leagueStyleVars(profile.league) as CSSProperties}
                 >
+                  <LeagueLogo
+                    code={profile.league}
+                    className="size-4 rounded-full p-[2px]"
+                  />
                   <span>{league(profile.league)}</span>
                   <ArrowUpRight size={12} aria-hidden="true" />
                 </Link>

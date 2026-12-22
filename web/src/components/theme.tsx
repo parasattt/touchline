@@ -35,9 +35,16 @@ export function ThemeToggle({ label }: { label: string }) {
       aria-label={label}
       disabled={!interactive}
       onClick={() => setTheme(resolvedTheme === "light" ? "dark" : "light")}
+      className="group"
     >
-      <Sun aria-hidden="true" className="hidden size-4 dark:block" />
-      <Moon aria-hidden="true" className="size-4 dark:hidden" />
+      <Sun
+        aria-hidden="true"
+        className="hidden size-[18px] text-amber-300 transition-transform duration-300 group-hover:rotate-45 dark:block"
+      />
+      <Moon
+        aria-hidden="true"
+        className="size-[18px] text-indigo-700 transition-transform duration-300 group-hover:-rotate-12 dark:hidden"
+      />
     </Button>
   );
 }

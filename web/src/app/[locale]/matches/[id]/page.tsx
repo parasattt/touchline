@@ -544,10 +544,14 @@ export default async function MatchPage({
 
               <Link
                 href="/about-the-model"
-                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+                className="btn-3d-surface group inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-primary"
               >
                 <span>{framingCopy("title")}</span>
-                <ArrowRight size={14} aria-hidden="true" />
+                <ArrowRight
+                  size={14}
+                  aria-hidden="true"
+                  className="transition-transform group-hover:translate-x-0.5"
+                />
               </Link>
             </Card>
           </section>
@@ -720,10 +724,14 @@ export default async function MatchPage({
             </div>
             <Link
               href="/predictions"
-              className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+              className="btn-3d-surface group inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-primary"
             >
               <span>{t("allPredictions")}</span>
-              <ArrowRight size={14} aria-hidden="true" />
+              <ArrowRight
+                size={14}
+                aria-hidden="true"
+                className="transition-transform group-hover:translate-x-0.5"
+              />
             </Link>
           </div>
           <ul className="home-rail">

@@ -126,7 +126,7 @@ export function MatchCard({
               </div>
 
               {prediction ? (
-                <div className="flex flex-col items-end justify-center gap-1 rounded-xl border border-border/80 bg-surface/80 px-3 py-2 text-end">
+                <div className="match-card-scorebox flex flex-col items-end justify-center gap-1 rounded-xl px-3.5 py-2 text-end">
                   <div className="match-card-score flex items-center gap-1">
                     <AnimatedScore
                       value={prediction.predicted_score.home}
