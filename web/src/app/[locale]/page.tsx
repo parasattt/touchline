@@ -12,6 +12,7 @@ import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { ClubSearch } from "@/components/club-search";
 import { Card, FadeIn, MatchCard } from "@/components/design-system";
+import { LeagueLogo } from "@/components/league-logo";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { readHomeData } from "@/lib/data/home";
@@ -192,15 +193,22 @@ export default async function LocalePage({
           )}
 
           <div className="home-cta-row">
-            <Link href="/predictions" className="home-cta-button">
+            <Link
+              href="/predictions"
+              className="home-cta-button btn-3d-primary group"
+            >
               <CalendarRange size={18} aria-hidden="true" />
               <span>{t("browsePredictions")}</span>
               {totalUpcoming > 0 && (
-                <span className="rounded-full bg-primary-foreground/15 px-2 py-0.5 text-xs font-bold">
+                <span className="rounded-full bg-primary-foreground/15 px-2.5 py-0.5 text-xs font-bold">
                   {integer.format(totalUpcoming)}
                 </span>
               )}
-              <ArrowRight size={17} aria-hidden="true" />
+              <ArrowRight
+                size={17}
+                aria-hidden="true"
+                className="transition-transform group-hover:translate-x-1"
+              />
             </Link>
           </div>
         </div>
@@ -265,7 +273,15 @@ export default async function LocalePage({
                   <span className="league-tile-strip" aria-hidden="true" />
                   <span className="league-tile-glow" aria-hidden="true" />
                   <span className="relative flex items-center justify-between gap-2">
-                    <span className="league-code-chip">{theme.shortLabel}</span>
+                    <span className="flex items-center gap-2">
+                      <LeagueLogo
+                        code={code}
+                        className="size-9 rounded-xl p-1.5 transition-transform duration-200 group-hover:scale-105"
+                      />
+                      <span className="league-code-chip">
+                        {theme.shortLabel}
+                      </span>
+                    </span>
                     <ArrowUpRight
                       size={16}
                       aria-hidden="true"
@@ -304,10 +320,14 @@ export default async function LocalePage({
               </div>
               <Link
                 href="/about-the-model"
-                className="inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-full border border-primary/45 bg-primary/12 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/20 sm:self-auto"
+                className="btn-3d-surface group inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-full px-5 text-sm font-semibold text-primary sm:self-auto"
               >
                 <span>{t("trustCta")}</span>
-                <ArrowRight size={15} aria-hidden="true" />
+                <ArrowRight
+                  size={15}
+                  aria-hidden="true"
+                  className="transition-transform group-hover:translate-x-0.5"
+                />
               </Link>
             </div>
 

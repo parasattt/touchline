@@ -71,7 +71,7 @@ export function StickyScoreboard({
               <Link
                 href={prev.href}
                 aria-label={prev.ariaLabel}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-card/85 text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                className="btn-3d-icon inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-primary"
               >
                 <ChevronLeft size={16} aria-hidden="true" />
               </Link>
@@ -116,7 +116,7 @@ export function StickyScoreboard({
               <Link
                 href={next.href}
                 aria-label={next.ariaLabel}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-card/85 text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                className="btn-3d-icon inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-primary"
               >
                 <ChevronRight size={16} aria-hidden="true" />
               </Link>

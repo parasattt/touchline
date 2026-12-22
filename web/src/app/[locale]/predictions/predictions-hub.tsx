@@ -1,5 +1,6 @@
 "use client";
 
+import { m } from "framer-motion";
 import {
   ArrowUpDown,
   CalendarDays,
@@ -13,6 +14,7 @@ import {
   Card,
   FilterChips,
   MatchCard,
+  motionTokens,
   StaggerItem,
   StaggerList,
   type FilterChipOption,
@@ -228,34 +230,38 @@ export function PredictionsHub({
             <div
               role="group"
               aria-label={labels.sortBy}
-              className="inline-flex min-h-11 items-center rounded-xl border border-border bg-surface/90 p-1"
+              className="tactile-segmented inline-flex min-h-11 items-center gap-1 rounded-xl p-1"
             >
-              <button
+              <m.button
                 type="button"
                 aria-pressed={sortBy === "time"}
                 onClick={() => setSortBy("time")}
-                className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold sm:flex-initial sm:text-sm ${
+                whileTap={{ y: 1.5, scale: 0.96 }}
+                transition={motionTokens.springButton}
+                className={`tactile-segment-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold sm:flex-initial sm:text-sm ${
                   sortBy === "time"
-                    ? "bg-primary text-primary-foreground"
+                    ? "tactile-segment-active"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <CalendarDays size={14} aria-hidden="true" />
                 <span>{labels.sortTime}</span>
-              </button>
-              <button
+              </m.button>
+              <m.button
                 type="button"
                 aria-pressed={sortBy === "confidence"}
                 onClick={() => setSortBy("confidence")}
-                className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold sm:flex-initial sm:text-sm ${
+                whileTap={{ y: 1.5, scale: 0.96 }}
+                transition={motionTokens.springButton}
+                className={`tactile-segment-btn inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold sm:flex-initial sm:text-sm ${
                   sortBy === "confidence"
-                    ? "bg-primary text-primary-foreground"
+                    ? "tactile-segment-active"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <ArrowUpDown size={14} aria-hidden="true" />
                 <span>{labels.sortConfidence}</span>
-              </button>
+              </m.button>
             </div>
           </div>
 
@@ -305,14 +311,17 @@ export function PredictionsHub({
           <p className="text-base font-medium text-foreground">
             {labels.emptyFiltered}
           </p>
-          <button
+          <m.button
             type="button"
             onClick={resetFilters}
-            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground"
+            whileHover={{ y: -2 }}
+            whileTap={{ y: 2, scale: 0.96 }}
+            transition={motionTokens.springButton}
+            className="btn-3d-primary mt-4 inline-flex min-h-11 items-center gap-2 rounded-full px-6 text-sm font-bold"
           >
             <RotateCcw size={15} aria-hidden="true" />
             <span>{labels.resetFilters}</span>
-          </button>
+          </m.button>
         </Card>
       ) : sortBy === "confidence" ? (
         <section aria-labelledby="predictions-confidence-heading">
@@ -340,15 +349,18 @@ export function PredictionsHub({
           </StaggerList>
           {remainingCount > 0 && (
             <div className="mt-6 flex justify-center">
-              <button
+              <m.button
                 type="button"
                 onClick={() =>
                   setVisibleLimit((current) => current + visiblePageStep)
                 }
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-card px-6 text-sm font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
+                whileHover={{ y: -2 }}
+                whileTap={{ y: 2, scale: 0.96 }}
+                transition={motionTokens.springButton}
+                className="btn-3d-surface inline-flex min-h-11 items-center justify-center rounded-full px-7 text-sm font-bold text-foreground"
               >
                 {labels.showMore.replace("{count}", String(remainingCount))}
-              </button>
+              </m.button>
             </div>
           )}
         </section>
@@ -403,15 +415,18 @@ export function PredictionsHub({
           ))}
           {remainingCount > 0 && (
             <div className="flex justify-center pt-2">
-              <button
+              <m.button
                 type="button"
                 onClick={() =>
                   setVisibleLimit((current) => current + visiblePageStep)
                 }
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-card px-6 text-sm font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
+                whileHover={{ y: -2 }}
+                whileTap={{ y: 2, scale: 0.96 }}
+                transition={motionTokens.springButton}
+                className="btn-3d-surface inline-flex min-h-11 items-center justify-center rounded-full px-7 text-sm font-bold text-foreground"
               >
                 {labels.showMore.replace("{count}", String(remainingCount))}
-              </button>
+              </m.button>
             </div>
           )}
         </div>
