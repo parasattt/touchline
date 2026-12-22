@@ -74,6 +74,40 @@ def test_scheduled_cron_workflows_enforce_option2_and_contract_validation() -> N
         assert "actions/cache@v4" in raw
 
 
+def test_daily_and_matchday_workflows_share_unified_data_cache_prefix() -> None:
+    """Prevent split-brain cache forks where matchday-refresh ignores daily-refresh DB writes."""
+    cache_keys: dict[str, tuple[str, list[str]]] = {}
+    concurrency_groups: dict[str, str] = {}
+    for wf_name in ("daily-refresh.yml", "matchday-refresh.yml"):
+        _, parsed = _load_workflow(wf_name)
+        concurrency = parsed.get("concurrency") or {}
+        concurrency_groups[wf_name] = str(concurrency.get("group"))
+        assert concurrency.get("cancel-in-progress") is False
+
+        job = next(iter(parsed["jobs"].values()))
+        cache_steps = [
+            step
+            for step in job.get("steps", [])
+            if str(step.get("uses", "")).startswith("actions/cache@")
+        ]
+        assert len(cache_steps) == 1
+        with_cfg = cache_steps[0].get("with") or {}
+        key = str(with_cfg.get("key", "")).strip()
+        restore_lines = [
+            line.strip()
+            for line in str(with_cfg.get("restore-keys", "")).splitlines()
+            if line.strip()
+        ]
+        cache_keys[wf_name] = (key, restore_lines)
+
+    assert concurrency_groups["daily-refresh.yml"] == concurrency_groups["matchday-refresh.yml"]
+    assert cache_keys["daily-refresh.yml"] == cache_keys["matchday-refresh.yml"]
+    assert cache_keys["matchday-refresh.yml"] == (
+        "touchline-data-${{ github.run_id }}",
+        ["touchline-data-"],
+    )
+
+
 def test_understat_weekly_reprobe_keeps_understat_disabled() -> None:
     raw, parsed = _load_workflow("understat-reprobe.yml")
     triggers = parsed.get("on") or parsed.get(True)
