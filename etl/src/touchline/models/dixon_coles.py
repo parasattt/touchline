@@ -36,6 +36,11 @@ from touchline.models.metrics import (
 _MIN_LAMBDA = 0.15
 _MAX_LAMBDA = 6.0
 
+# Keep a draw scoreline mode (e.g. 1-1 / 0-0) only when draw is the top outcome OR the match
+# is a genuine toss-up within 4 pp between home_win and away_win with >=25% draw probability.
+DRAW_TOSSUP_MAX_GAP = 0.04
+DRAW_TOSSUP_MIN_PROB = 0.25
+
 
 @dataclass(frozen=True)
 class TrainingMatch:
@@ -123,6 +128,50 @@ def _safe_dixon_coles_rho(mu_h: float, mu_a: float, rho: float) -> float:
     return max(lower, min(upper, rho))
 
 
+def select_outcome_aligned_scoreline(
+    probabilities: OutcomeProbs,
+    top_scorelines: Sequence[tuple[tuple[int, int], float]],
+    *,
+    draw_tossup_max_gap: float = DRAW_TOSSUP_MAX_GAP,
+    draw_tossup_min_prob: float = DRAW_TOSSUP_MIN_PROB,
+) -> tuple[int, int]:
+    """Select the highest-probability scoreline in ``top_scorelines`` coherent with outcomes.
+
+    In Poisson/Dixon-Coles grids, draw probability mass concentrates heavily on ``1-1`` while
+    win mass splits across ``1-0``, ``2-0``, ``2-1``, etc., causing an unconstrained mode to
+    predict ``1-1`` even when one side has a clear win probability edge. This selector:
+    - Keeps a draw mode (``h == a``) when ``draw`` is the top outcome OR the match is a genuine
+      coin-flip toss-up (``|home_win - away_win| <= draw_tossup_max_gap`` and
+      ``draw >= draw_tossup_min_prob``).
+    - Otherwise selects the highest-probability entry inside ``top_scorelines`` whose outcome
+      matches ``argmax(home_win, draw, away_win)``, guaranteeing ``predicted_score`` stays inside
+      ``top_scorelines`` while keeping ``top_scorelines`` strictly ordered by raw probability.
+    """
+    if not top_scorelines:
+        raise ValueError("top_scorelines must be non-empty")
+
+    mode_score = top_scorelines[0][0]
+    if (
+        mode_score[0] == mode_score[1]
+        and abs(probabilities.home_win - probabilities.away_win) <= draw_tossup_max_gap
+        and probabilities.draw >= draw_tossup_min_prob
+    ):
+        return mode_score
+
+    best_p = max(probabilities.home_win, probabilities.draw, probabilities.away_win)
+    if probabilities.home_win == best_p:
+        target_outcome = "home_win"
+    elif probabilities.away_win == best_p:
+        target_outcome = "away_win"
+    else:
+        target_outcome = "draw"
+
+    for sc, _ in top_scorelines:
+        if match_outcome(sc[0], sc[1]) == target_outcome:
+            return sc
+    return mode_score
+
+
 def _grid_to_prediction(
     grid: pbm.FootballProbabilityGrid,
     *,
@@ -161,7 +210,7 @@ def _grid_to_prediction(
     # Sort descending by probability; deterministic tie-break on lower total goals, then home goals
     scored.sort(key=lambda item: (-item[1], item[0][0] + item[0][1], item[0][0]))
     top = tuple(scored[:top_k])
-    predicted_score = top[0][0]
+    predicted_score = select_outcome_aligned_scoreline(probs, top)
 
     grid_tuple = tuple(tuple(float(v) for v in row) for row in norm_grid.tolist())
     return MatchPrediction(
@@ -337,13 +386,14 @@ class EloOutcomeModel:
         )
         # Use direct ordered-logit probabilities for the Plain Elo Baseline W/D/L head
         elo_probs = self.predict_probs(home_elo, away_elo)
+        aligned_score = select_outcome_aligned_scoreline(elo_probs, grid_pred.top_scorelines)
         return MatchPrediction(
             home_club_id=grid_pred.home_club_id,
             away_club_id=grid_pred.away_club_id,
             probabilities=elo_probs,
             home_xg=grid_pred.home_xg,
             away_xg=grid_pred.away_xg,
-            predicted_score=grid_pred.predicted_score,
+            predicted_score=aligned_score,
             top_scorelines=grid_pred.top_scorelines,
             score_grid=grid_pred.score_grid,
             rho=grid_pred.rho,

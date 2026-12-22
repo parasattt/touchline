@@ -194,7 +194,7 @@ def _build_why_text(pack: MatchFeaturePack, lang: SupportedLang) -> str:
             )
         s2 = (
             f"Recent league form ({h.short_name}: {h_form}; {a.short_name}: {a_form}) points "
-            f"to {score_txt} as the top scoreline, with scorers and minutes shown as an "
+            f"to {score_txt} as the projected scoreline, with scorers and minutes shown as an "
             "illustrative scenario."
         )
         if recent_miss_note is not None:
