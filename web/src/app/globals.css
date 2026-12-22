@@ -480,10 +480,16 @@ select.tactile-select::-ms-expand {
 
 .ambient-beams {
   position: absolute;
-  inset: -10% -5% auto -5%;
-  height: 82vh;
+  inset: -12% -8% 0 -8%;
   background-image:
     var(--spotlight-center), var(--spotlight-left), var(--spotlight-right);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 42%,
+    transparent 94%
+  );
+  mask-image: linear-gradient(180deg, #000 0%, #000 42%, transparent 94%);
   will-change: transform, opacity;
   animation: floodlight-breathe 16s ease-in-out infinite alternate;
 }
