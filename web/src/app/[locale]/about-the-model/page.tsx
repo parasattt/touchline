@@ -6,7 +6,7 @@ import { ReportHeader } from "@/components/design-system/report-header";
 import { routing } from "@/i18n/routing";
 import {
   createExportStore,
-  leagueCodes,
+  domesticLeagueCodes,
   readAvailableExport,
 } from "@/lib/data/server";
 import { pageMetadata } from "@/lib/seo";
@@ -130,7 +130,7 @@ export default async function AboutTheModelPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {leagueCodes.map((code) => {
+                  {domesticLeagueCodes.map((code) => {
                     const row = card.per_league[code];
                     return (
                       <tr key={code}>

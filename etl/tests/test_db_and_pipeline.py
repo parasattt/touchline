@@ -85,7 +85,7 @@ def test_store_seeding_and_upserts_are_idempotent(tmp_path: Path) -> None:
     rec.seed_canonical_clubs()
     c2 = store.get_table_counts()
     assert c1 == c2
-    assert c1["competitions"] == 10  # 5 Top-5 leagues + 5 Tier-2 Elo leagues
+    assert c1["competitions"] == 13  # 5 Top-5 + 3 UEFA + 5 Tier-2 Elo leagues
     assert c1["clubs"] >= 150
     store.close()
 
@@ -308,3 +308,56 @@ def test_transfermarkt_adapter_filters_relegated_clubs_and_dedups_moved_managers
         assert by_club["Inter Milan"] == "Cristian Chivu"
     finally:
         adapter.close()
+
+
+def test_uefa_reconciliation_preserves_top5_and_creates_european_clubs(tmp_path: Path) -> None:
+    """#100: UEFA reconciliation resolves Top-5 clubs cleanly & creates non-Top-5 UEFA clubs."""
+    store = TouchlineStore(tmp_path / "uefa.sqlite")
+    store.init_schema()
+    reconciler = EntityReconciler(store)
+    reconciler.seed_canonical_clubs()
+
+    with store.transaction():
+        # Top-5 club in UCL resolves to canonical ID without losing Top-5 primary competition
+        rm_id = reconciler.resolve_club_id(
+            raw_name="Real Madrid",
+            competition_id="uefa-champions-league",
+            source="espn",
+            source_club_key="86",
+            allow_create_european=True,
+            mark_active_v1=True,
+        )
+        assert rm_id == "real-madrid"
+        rm_row = store.conn.execute(
+            "SELECT primary_competition_id FROM clubs WHERE club_id = 'real-madrid'"
+        ).fetchone()
+        assert rm_row is not None and rm_row["primary_competition_id"] == "esp-la-liga"
+
+        # Non-Top-5 UEFA participant (e.g., Kairat Almaty) is dynamically created & cached
+        kairat_id = reconciler.resolve_club_id(
+            raw_name="Kairat Almaty",
+            competition_id="uefa-champions-league",
+            source="espn",
+            source_club_key="99999",
+            allow_create_european=True,
+            mark_active_v1=True,
+        )
+        assert kairat_id == "kairat-almaty"
+        kairat_row = store.conn.execute(
+            "SELECT primary_competition_id, is_active_v1 FROM clubs WHERE club_id = 'kairat-almaty'"
+        ).fetchone()
+        assert kairat_row is not None
+        assert kairat_row["primary_competition_id"] == "uefa-champions-league"
+        assert kairat_row["is_active_v1"] == 1
+
+        # Second lookup hits source map cleanly without duplicating
+        kairat_id_2 = reconciler.resolve_club_id(
+            raw_name="Kairat Almaty",
+            competition_id="uefa-champions-league",
+            source="espn",
+            source_club_key="99999",
+            allow_create_european=True,
+        )
+        assert kairat_id_2 == "kairat-almaty"
+
+    store.close()

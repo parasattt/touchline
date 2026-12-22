@@ -20,7 +20,13 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TextIO
 
-from touchline.config import CURRENT_SEASON, TOP5_COMPETITIONS, Settings
+from touchline.config import (
+    CURRENT_SEASON,
+    PRIMARY_COMPETITIONS,
+    TOP5_COMPETITIONS,
+    UEFA_COMPETITIONS,
+    Settings,
+)
 from touchline.db.store import TouchlineStore
 from touchline.elo import compute_chronological_elo
 from touchline.export import DEFAULT_EXPORTS_DIR, export_static_site
@@ -291,6 +297,40 @@ def run_prediction_and_evaluation_pipeline(
             models_by_comp[comp.competition_id] = TouchlineDixonColesModel.fit(
                 hist, as_of_date=as_of_date, config=TUNED_HYBRID_CONFIG
             )
+
+        # 1b. Fit unified pan-European model for UEFA competitions (CL / EL / ECL) across
+        # all Top-5 + UEFA historical matches so cross-league clubs share one connected graph.
+        primary_comp_ids = {c.competition_id for c in PRIMARY_COMPETITIONS}
+        uefa_comp_ids = {c.competition_id for c in UEFA_COMPETITIONS}
+        has_uefa_history = any(
+            m.competition_id in uefa_comp_ids and m.match_date < as_of_date for m in all_elo
+        )
+        if has_uefa_history:
+            euro_hist = [
+                TrainingMatch(
+                    match_id=m.match_id,
+                    competition_id=m.competition_id,
+                    season_id=m.season_id,
+                    match_date=m.match_date,
+                    home_club_id=m.home_club_id,
+                    away_club_id=m.away_club_id,
+                    home_goals=m.home_goals,
+                    away_goals=m.away_goals,
+                    home_xg=xg_map.get(m.match_id, (None, None, None))[0],
+                    away_xg=xg_map.get(m.match_id, (None, None, None))[1],
+                    xg_source=xg_map.get(m.match_id, (None, None, None))[2],
+                    home_elo=elo_map.get((m.home_club_id, m.match_date)),
+                    away_elo=elo_map.get((m.away_club_id, m.match_date)),
+                )
+                for m in all_elo
+                if m.competition_id in primary_comp_ids and m.match_date < as_of_date
+            ]
+            if len(euro_hist) >= 30:
+                euro_model = TouchlineDixonColesModel.fit(
+                    euro_hist, as_of_date=as_of_date, config=TUNED_HYBRID_CONFIG
+                )
+                for comp in UEFA_COMPETITIONS:
+                    models_by_comp[comp.competition_id] = euro_model
 
         # 2. Collect ALL upcoming fixtures across all fitted leagues sorted nearest-kickoff-first
         upcoming = collect_upcoming_fixtures_chronological(

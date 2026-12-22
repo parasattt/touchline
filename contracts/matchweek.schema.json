@@ -8,7 +8,7 @@
   "properties": {
     "schema_version": {"const": 1},
     "competition_id": {"$ref": "definitions.json#/$defs/league"},
-    "competition_type": {"const": "league"},
+    "competition_type": {"$ref": "definitions.json#/$defs/competition_type"},
     "season": {"$ref": "definitions.json#/$defs/season"},
     "matchweek": {"type": "integer", "minimum": 1},
     "matches": {

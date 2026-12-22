@@ -24,7 +24,10 @@ from touchline.config import (
     DEEP_PLAYER_SEASONS,
     DOCS_DIR,
     ELO_WARMUP_SEASONS,
+    PRIMARY_COMPETITIONS,
     TOP5_COMPETITIONS,
+    UEFA_COMPETITIONS,
+    CompetitionConfig,
     Settings,
 )
 from touchline.db.store import TouchlineStore
@@ -462,6 +465,7 @@ def ingest_espn(
     reconciler: EntityReconciler,
     adapter: EspnAdapter,
     *,
+    competitions: tuple[CompetitionConfig, ...] = PRIMARY_COMPETITIONS,
     seasons: tuple[str, ...] = DEEP_PLAYER_SEASONS,
     fetch_details: bool = True,
     detail_workers: int = 6,
@@ -470,7 +474,8 @@ def ingest_espn(
     fixture_count = 0
     detail_count = 0
 
-    for comp in TOP5_COMPETITIONS:
+    for comp in competitions:
+        is_euro = comp.competition_type == "european_cup"
         # 1. Club metadata (colors + optional crest URLs)
         clubs = adapter.fetch_clubs(comp.competition_id, CURRENT_SEASON)
         with store.transaction():
@@ -480,6 +485,12 @@ def ingest_espn(
                     competition_id=comp.competition_id,
                     source="espn",
                     source_club_key=c.source_club_id,
+                    allow_create_european=is_euro,
+                    short_name=c.short_name,
+                    tla=c.tla,
+                    primary_color=c.primary_color,
+                    crest_url=c.crest_url,
+                    mark_active_v1=is_euro,
                     context=f"{comp.competition_id}:espn_teams",
                 )
                 if cid:
@@ -487,16 +498,18 @@ def ingest_espn(
                         """
                         UPDATE clubs
                         SET primary_color = COALESCE(?, primary_color),
-                            crest_url = COALESCE(?, crest_url)
+                            crest_url = COALESCE(?, crest_url),
+                            is_active_v1 = CASE WHEN ? = 1 THEN 1 ELSE is_active_v1 END
                         WHERE club_id = ?
                         """,
-                        (c.primary_color, c.crest_url, cid),
+                        (c.primary_color, c.crest_url, 1 if is_euro else 0, cid),
                     )
 
         # 2. Fixtures across requested deep seasons
         for season_id in seasons:
             fixtures = adapter.fetch_fixtures(comp.competition_id, season_id)
             detail_jobs: list[tuple[str, str, str, str, bool]] = []
+            seen_match_ids: dict[str, str] = {}
             with store.transaction():
                 for f in fixtures:
                     h_id = reconciler.resolve_club_id(
@@ -504,6 +517,8 @@ def ingest_espn(
                         competition_id=comp.competition_id,
                         source="espn",
                         source_club_key=f.home_team_source_id,
+                        allow_create_european=is_euro,
+                        mark_active_v1=is_euro and season_id == CURRENT_SEASON,
                         context=f"{comp.competition_id}:{season_id}:espn",
                     )
                     a_id = reconciler.resolve_club_id(
@@ -511,9 +526,11 @@ def ingest_espn(
                         competition_id=comp.competition_id,
                         source="espn",
                         source_club_key=f.away_team_source_id,
+                        allow_create_european=is_euro,
+                        mark_active_v1=is_euro and season_id == CURRENT_SEASON,
                         context=f"{comp.competition_id}:{season_id}:espn",
                     )
-                    if not h_id or not a_id:
+                    if not h_id or not a_id or h_id == a_id:
                         reconciler.report.record_unmatched_match(
                             UnmatchedMatchRecord(
                                 source="espn",
@@ -528,6 +545,10 @@ def ingest_espn(
                         )
                         continue
                     mid = canonical_match_id(comp.competition_id, season_id, h_id, a_id)
+                    if mid in seen_match_ids and seen_match_ids[mid] != f.match_date:
+                        # Repeated pairing in the same UEFA season (e.g., League Phase + KO)
+                        mid = f"{mid}:ko"
+                    seen_match_ids[mid] = f.match_date
                     store.upsert_match(
                         match_id=mid,
                         competition_id=comp.competition_id,
@@ -696,6 +717,24 @@ def run_phase1_pipeline(
             seasons=espn_seasons,
             fetch_details=fetch_espn_details,
         )
+
+        # 4b. Seed historical UEFA scoreboards (2024-25, 2025-26) once for pan-European Elo/DC prior
+        uefa_hist_row = store.conn.execute(
+            """
+            SELECT COUNT(*) FROM matches
+            WHERE competition_type = 'european_cup' AND season_id IN ('2024-25', '2025-26')
+            """
+        ).fetchone()
+        uefa_hist_count = int(uefa_hist_row[0]) if uefa_hist_row else 0
+        if uefa_hist_count < 100:
+            ingest_espn(
+                store,
+                reconciler,
+                espn,
+                competitions=UEFA_COMPETITIONS,
+                seasons=("2024-25", "2025-26"),
+                fetch_details=False,
+            )
 
         # 5. Historical coaches supplement (<=2025/26, only where live coach absent)
         if include_tm_coaches:

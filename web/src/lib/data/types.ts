@@ -1,7 +1,15 @@
 type Version = { schema_version: 1 };
 
-export const leagueCodes = ["PL", "PD", "BL1", "SA", "FL1"] as const;
+export const domesticLeagueCodes = ["PL", "PD", "BL1", "SA", "FL1"] as const;
+export type DomesticLeagueCode = (typeof domesticLeagueCodes)[number];
+export const europeanCupCodes = ["CL", "EL", "ECL"] as const;
+export type EuropeanCupCode = (typeof europeanCupCodes)[number];
+export const leagueCodes = [
+  ...domesticLeagueCodes,
+  ...europeanCupCodes,
+] as const;
 export type LeagueCode = (typeof leagueCodes)[number];
+export type CompetitionType = "league" | "european_cup";
 type Side = "home" | "away";
 type Score = Record<Side, number>;
 type Probabilities = { home_win: number; draw: number; away_win: number };
@@ -21,7 +29,7 @@ type ClubProfile = ClubRef & { league: LeagueCode; aliases: string[] };
 export type Fixture = {
   id: string;
   competition_id: LeagueCode;
-  competition_type: "league";
+  competition_type: CompetitionType;
   season: string;
   matchweek: number;
   kickoff_utc: string | null;
@@ -196,7 +204,7 @@ export type ModelCard = Version & {
     mean_predicted_probability: number | null;
   })[];
   confidence_tiers: Record<ConfidenceTier, BacktestGroup>;
-  per_league: Record<LeagueCode, ModelMetrics & { n: number }>;
+  per_league: Record<DomesticLeagueCode, ModelMetrics & { n: number }>;
   scorer_minute_validated: boolean;
 };
 
@@ -227,7 +235,7 @@ export type ExportData = {
   match: Match;
   matchweek: Version & {
     competition_id: LeagueCode;
-    competition_type: "league";
+    competition_type: CompetitionType;
     season: string;
     matchweek: number;
     matches: Fixture[];

@@ -66,6 +66,36 @@ export const leagueThemes: Record<LeagueCode, LeagueTheme> = {
     glowDark: "rgba(16, 185, 129, 0.34)",
     glowLight: "rgba(4, 120, 87, 0.16)",
   },
+  CL: {
+    code: "CL",
+    shortLabel: "UCL",
+    accentDark: "#93c5fd",
+    accentLight: "#1d4ed8",
+    gradientFrom: "#2563eb",
+    gradientTo: "#38e8ff",
+    glowDark: "rgba(56, 189, 248, 0.38)",
+    glowLight: "rgba(29, 78, 216, 0.17)",
+  },
+  EL: {
+    code: "EL",
+    shortLabel: "UEL",
+    accentDark: "#fdba74",
+    accentLight: "#c2410c",
+    gradientFrom: "#f97316",
+    gradientTo: "#facc15",
+    glowDark: "rgba(249, 115, 22, 0.38)",
+    glowLight: "rgba(194, 65, 12, 0.16)",
+  },
+  ECL: {
+    code: "ECL",
+    shortLabel: "UECL",
+    accentDark: "#86efac",
+    accentLight: "#15803d",
+    gradientFrom: "#16a34a",
+    gradientTo: "#a3e635",
+    glowDark: "rgba(34, 197, 94, 0.36)",
+    glowLight: "rgba(21, 128, 61, 0.16)",
+  },
 };
 
 export function leagueStyleVars(code: LeagueCode): Record<string, string> {

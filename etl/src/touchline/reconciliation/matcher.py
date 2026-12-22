@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -198,6 +199,12 @@ class EntityReconciler:
         source: str,
         source_club_key: str | None = None,
         allow_create_tier2: bool = False,
+        allow_create_european: bool = False,
+        short_name: str | None = None,
+        tla: str | None = None,
+        primary_color: str | None = None,
+        crest_url: str | None = None,
+        mark_active_v1: bool = False,
         persist_mapping: bool = True,
         context: str = "",
     ) -> str | None:
@@ -223,6 +230,28 @@ class EntityReconciler:
         if (country, norm) in self._exact_index:
             club_id = self._exact_index[(country, norm)]
 
+        # 2b. Pan-European (UEFA) global exact lookup across Top-5 canonical & persisted aliases
+        if club_id is None and comp.competition_type == "european_cup" and norm:
+            global_hit = self._global_unique_index.get(norm)
+            if global_hit:
+                club_id = global_hit
+            else:
+                alias_row = self._store.conn.execute(
+                    """
+                    SELECT c.club_id
+                    FROM club_aliases ca
+                    JOIN clubs c ON c.club_id = ca.club_id
+                    WHERE ca.normalized_alias = ?
+                    ORDER BY
+                        c.is_active_v1 DESC,
+                        CASE WHEN c.country_code != 'EUR' THEN 0 ELSE 1 END
+                    LIMIT 1
+                    """,
+                    (norm,),
+                ).fetchone()
+                if alias_row is not None:
+                    club_id = str(alias_row["club_id"])
+
         # 3. Safe boilerplate-stripped exact lookup (anti-collision guarded)
         if club_id is None and norm not in AMBIGUOUS_ROOTS:
             stripped = strip_club_boilerplate(norm)
@@ -235,12 +264,12 @@ class EntityReconciler:
         if club_id is None and allow_create_tier2 and comp.tier == 2 and norm:
             slug = norm.replace(" ", "-")
             club_id = f"t2-{country.lower()}-{slug}"
-            tla = "".join(w[0] for w in norm.split()[:3]).upper().ljust(3, "X")[:3]
+            auto_tla = "".join(w[0] for w in norm.split()[:3]).upper().ljust(3, "X")[:3]
             self._store.upsert_club(
                 club_id=club_id,
                 canonical_name=raw_name.strip(),
                 short_name=raw_name.strip(),
-                tla=tla,
+                tla=auto_tla,
                 country_code=country,
                 primary_competition_id=competition_id,
                 primary_color="#64748B",
@@ -254,6 +283,66 @@ class EntityReconciler:
             )
             self._exact_index[(country, norm)] = club_id
             self.report.resolved_tier2_dynamic_clubs += 1
+
+        # 4b. UEFA pan-European club creation for non-Top-5 participating clubs
+        if (
+            club_id is None
+            and allow_create_european
+            and comp.competition_type == "european_cup"
+            and norm
+        ):
+            slug = re.sub(r"[^a-z0-9]+", "-", norm).strip("-")
+            if slug:
+                club_id = slug
+                clean_name = raw_name.strip()
+                clean_short = (short_name or clean_name).strip()
+                clean_tla = (
+                    tla.strip().upper()[:4]
+                    if tla and tla.strip()
+                    else "".join(w[0] for w in norm.split()[:3]).upper().ljust(3, "X")[:3]
+                )
+                existing_club = self._store.conn.execute(
+                    """
+                    SELECT club_id, primary_competition_id, is_active_v1
+                    FROM clubs
+                    WHERE club_id = ?
+                    """,
+                    (club_id,),
+                ).fetchone()
+                if existing_club is None:
+                    self._store.upsert_club(
+                        club_id=club_id,
+                        canonical_name=clean_name,
+                        short_name=clean_short,
+                        tla=clean_tla,
+                        country_code="EUR",
+                        primary_competition_id=competition_id,
+                        primary_color=primary_color or "#475569",
+                        crest_url=crest_url,
+                        is_active_v1=mark_active_v1,
+                    )
+                elif mark_active_v1 and int(existing_club["is_active_v1"]) == 0:
+                    self._store.conn.execute(
+                        """
+                        UPDATE clubs
+                        SET is_active_v1 = 1,
+                            primary_competition_id = COALESCE(primary_competition_id, ?),
+                            primary_color = COALESCE(?, primary_color),
+                            crest_url = COALESCE(?, crest_url)
+                        WHERE club_id = ?
+                        """,
+                        (competition_id, primary_color, crest_url, club_id),
+                    )
+                for al in {clean_name, clean_short, clean_tla}:
+                    al_norm = normalize_text(al)
+                    if al_norm:
+                        self._store.upsert_club_alias(
+                            club_id=club_id,
+                            alias=al,
+                            normalized_alias=al_norm,
+                            alias_type="source",
+                        )
+                self._exact_index[(country, norm)] = club_id
 
         if club_id is not None:
             if persist_mapping:

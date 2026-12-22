@@ -10,7 +10,10 @@
     },
     "slug": {"type": "string", "minLength": 1, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"},
     "league": {
-      "enum": ["PL", "PD", "BL1", "SA", "FL1"]
+      "enum": ["PL", "PD", "BL1", "SA", "FL1", "CL", "EL", "ECL"]
+    },
+    "competition_type": {
+      "enum": ["league", "european_cup"]
     },
     "season": {"type": "string", "minLength": 1, "pattern": "^[0-9]{4}-[0-9]{4}(?![\\s\\S])"},
     "utc_timestamp": {
@@ -115,7 +118,7 @@
       "properties": {
         "id": {"$ref": "definitions.json#/$defs/id"},
         "competition_id": {"$ref": "definitions.json#/$defs/league"},
-        "competition_type": {"const": "league"},
+        "competition_type": {"$ref": "definitions.json#/$defs/competition_type"},
         "season": {"$ref": "definitions.json#/$defs/season"},
         "matchweek": {"type": "integer", "minimum": 1},
         "status": {"$ref": "definitions.json#/$defs/match_status"},
