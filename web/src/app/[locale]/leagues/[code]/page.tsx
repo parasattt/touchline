@@ -9,8 +9,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { ClubBadge } from "@/components/club-badge";
-import { Card } from "@/components/design-system";
-import { LocalKickoff } from "@/components/local-kickoff";
+import { Card, LocalTimeLabel } from "@/components/design-system";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { archiveHref, type ArchiveQuery } from "@/lib/data/archive";
@@ -275,67 +274,68 @@ export default async function LeaguePage({
                     : null;
                 const forecast = detail?.prediction ?? null;
                 return (
-                  <li key={match.id} className="league-result">
-                    <div className="league-result-teams">
-                      {[match.home, match.away].map((club) => (
-                        <Link
-                          key={club.id}
-                          href={archiveHref(`/clubs/${club.slug}`, selected)}
-                        >
-                          <ClubBadge club={club} decorative />
-                          <span className="truncate">{club.name}</span>
-                        </Link>
-                      ))}
-                    </div>
-                    <div className="league-result-details">
-                      <Link
-                        className="league-result-pill"
-                        href={archiveHref(`/matches/${match.id}`, selected)}
-                      >
-                        {match.result ? (
-                          <span className="font-display text-base font-bold text-foreground">
-                            {number.format(match.result.home)}–
-                            {number.format(match.result.away)}
+                  <li key={match.id}>
+                    <Link
+                      href={archiveHref(`/matches/${match.id}`, selected)}
+                      className="league-result group"
+                    >
+                      <span className="sr-only">
+                        {t("matchBetween", {
+                          home: match.home.name,
+                          away: match.away.name,
+                        })}
+                      </span>
+                      <div className="league-result-teams">
+                        {[match.home, match.away].map((club) => (
+                          <span key={club.id} className="league-result-team">
+                            <ClubBadge club={club} decorative />
+                            <span className="truncate">{club.name}</span>
                           </span>
-                        ) : (
-                          <span className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold text-primary">
-                              {status(match.status)}
-                            </span>
-                            {forecast && (
-                              <span
-                                className="rounded-md bg-primary/15 px-1.5 py-0.5 font-display text-xs font-bold text-primary"
-                                title={model("likelyScore")}
-                              >
-                                {number.format(forecast.predicted_score.home)}–
-                                {number.format(forecast.predicted_score.away)}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                        <ChevronRight
-                          size={14}
-                          aria-hidden="true"
-                          className="shrink-0 text-muted-foreground"
-                        />
-                        <span className="sr-only">
-                          {t("matchBetween", {
-                            home: match.home.name,
-                            away: match.away.name,
-                          })}
-                        </span>
-                      </Link>
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {match.kickoff_utc ? (
-                          <LocalKickoff
-                            value={match.kickoff_utc}
-                            locale={locale}
-                          />
-                        ) : (
-                          f("unavailable")
-                        )}
+                        ))}
                       </div>
-                    </div>
+                      <div className="league-result-details">
+                        <span className="league-result-pill">
+                          {match.result ? (
+                            <span className="font-display text-base font-bold text-foreground">
+                              {number.format(match.result.home)}–
+                              {number.format(match.result.away)}
+                            </span>
+                          ) : (
+                            <span className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-primary">
+                                {status(match.status)}
+                              </span>
+                              {forecast && (
+                                <span
+                                  className="rounded-md bg-primary/15 px-1.5 py-0.5 font-display text-xs font-bold text-primary"
+                                  title={model("likelyScore")}
+                                >
+                                  {number.format(forecast.predicted_score.home)}
+                                  –
+                                  {number.format(forecast.predicted_score.away)}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                          <ChevronRight
+                            size={14}
+                            aria-hidden="true"
+                            className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                          />
+                        </span>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {match.kickoff_utc ? (
+                            <LocalTimeLabel
+                              value={match.kickoff_utc}
+                              locale={locale}
+                              mode="datetime"
+                            />
+                          ) : (
+                            f("unavailable")
+                          )}
+                        </div>
+                      </div>
+                    </Link>
                   </li>
                 );
               })}
